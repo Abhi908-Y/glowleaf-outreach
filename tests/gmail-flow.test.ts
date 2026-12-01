@@ -70,7 +70,7 @@ describe("results workbook", () => {
     const v = (await getView(run.id))!;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await outcomeWorkbook(v)) as unknown as ArrayBuffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Totals", "Onboarded creators", "Outbox", "Escalations"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Totals", "Onboarded creators", "Outbox", "By manager", "Escalations"]);
     expect(wb.getWorksheet("Onboarded creators")!.rowCount - 1).toBe(2);
     let found = false;
     wb.getWorksheet("Totals")!.eachRow((r) => { if (String(r.getCell(1).value).startsWith("Total agreed fees")) { found = true; expect(Number(r.getCell(2).value)).toBe(23000); } });
@@ -148,5 +148,38 @@ describe("Gmail", () => {
       globalThis.fetch = realFetch;
       process.env.MAIL_MODE = "simulate";
     }
+  });
+});
+
+describe("one summary per manager", () => {
+  it("each manager gets only their own creators, as soon as those are all dealt with", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, handleReply, getView } = await import("@/lib/run");
+    const mgr = ["a@x.com", "a@x.com", "b@x.com", "b@x.com", "c@x.com"];
+    const book = await xlsx({
+      Creators: [CH, ...mgr.map((_, i) => [`C${i + 1}`, `Creator ${i + 1}`, `c${i + 1}@example.com`, "Skincare", 10000, 14000])],
+      Invitations: [IH, ...mgr.map((m, i) => [`INV-00${i + 1}`, `C${i + 1}`, "Glow", "1 Reel", "2026-12-31", m])],
+    });
+    const run = await createRun(await parseWorkbook(book), { fileName: "m.xlsx" });
+    const summaries = async () => (await getView(run.id))!.mails.filter((m) => m.kind === "summary");
+
+    await handleReply(run.id, "INV-001", "Yes, happy to do it", { via: "t" });
+    expect(await summaries()).toHaveLength(0); // a@ still has INV-002 open
+    await handleReply(run.id, "INV-002", "I'd do it for ₹13,000", { via: "t" });
+    let s = await summaries();
+    expect(s.map((m) => m.to)).toEqual(["a@x.com"]);
+    expect(s[0].body.trim().split("\n")).toEqual(["INV-001 | CONFIRMED | 10000", "INV-002 | CONFIRMED | 13000"]);
+    expect(s[0].subject).toBe("Creator outreach summary");
+
+    await handleReply(run.id, "INV-003", "Not interested", { via: "t" });
+    await handleReply(run.id, "INV-004", "Please don't email me again", { via: "t" });
+    await handleReply(run.id, "INV-005", "Can we do exclusivity?", { via: "t" });
+    s = await summaries();
+    expect(s.map((m) => m.to).sort()).toEqual(["a@x.com", "b@x.com", "c@x.com"]); // one each, never twice
+    expect(s.find((m) => m.to === "b@x.com")!.body.trim().split("\n")).toEqual(["INV-003 | DECLINED | -", "INV-004 | DECLINED | -"]);
+    expect(s.find((m) => m.to === "c@x.com")!.body.trim()).toBe("INV-005 | ESCALATED | -");
+    const v = (await getView(run.id))!;
+    expect(v.summary?.lines).toHaveLength(5); // the whole sheet is recorded once everyone is done
+    expect(v.managerSummaries).toHaveLength(3);
   });
 });

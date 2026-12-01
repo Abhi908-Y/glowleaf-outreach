@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { lifecycle, OUTCOME_LABEL, STATUS_LABEL, statusKey, statusLabel, type Outcome, type StatusKey } from "@/lib/lifecycle";
 import type { InviteState, MailRecord, Run } from "@/lib/types";
 
-interface View { run: Run; invites: InviteState[]; mails: MailRecord[]; summary: { lines: string[]; to: string[]; mailStatus?: string } | null; done: number; total: number }
+interface View { run: Run; invites: InviteState[]; mails: MailRecord[]; summary: { lines: string[]; to: string[]; mailStatus?: string } | null; managerSummaries: { manager: string; lines: string[]; sentAt: number; mailStatus?: string }[]; done: number; total: number }
 type Tab = "overview" | "sent" | "replies" | "deals" | "summary";
 
 const KEYS: StatusKey[] = ["CONFIRMED", "COUNTER", "OFFERED", "ESCALATED", "DECLINED", "NO_RESPONSE"];
@@ -50,7 +50,7 @@ export default function RunView({ id }: { id: string }) {
     { key: "sent", name: "Outreach", n: sent.length },
     { key: "replies", name: "Replies received", n: replies.length },
     { key: "deals", name: "Deals", n: counts.CONFIRMED },
-    { key: "summary", name: "Summary", n: summary ? 1 : 0 },
+    { key: "summary", name: "Summary", n: v.managerSummaries.length },
   ];
 
   return (
@@ -203,16 +203,29 @@ export default function RunView({ id }: { id: string }) {
 
           {tab === "summary" && (
             <>
-              <h2>Creator outreach summary</h2>
-              {summary ? (
-                <div className="card">
-                  <pre className="mono">{summary.lines.join("\n")}</pre>
-                  <p className="muted small" style={{ margin: 0 }}>
-                    Emailed once to {summary.to.join(", ")}
-                    {summary.mailStatus === "failed" ? " (sending failed, see the outbox in the download)" : ""}.
-                  </p>
-                </div>
-              ) : <p className="muted">Not ready: waiting on {v.total - v.done} creator{v.total - v.done === 1 ? "" : "s"}. It is emailed once everyone is dealt with.</p>}
+              <h2>Creator outreach summary, per manager</h2>
+              <p className="muted small" style={{ marginTop: 0 }}>Each manager gets one email with only their own creators, as soon as all of those are dealt with.</p>
+              {[...new Set(invites.map((i) => i.managerEmail))].map((mgr) => {
+                const mine = invites.filter((i) => i.managerEmail === mgr);
+                const open = mine.filter((i) => i.status === "OFFERED").length;
+                const sentSummary = v.managerSummaries.find((m) => m.manager.toLowerCase() === mgr.toLowerCase());
+                return (
+                  <div className="card" key={mgr}>
+                    <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                      <b>{mgr}</b>
+                      <span className="muted small">{mine.length} creator{mine.length === 1 ? "" : "s"} · {mine.length - open}/{mine.length} dealt with</span>
+                    </div>
+                    {sentSummary ? (
+                      <>
+                        <pre className="mono">{sentSummary.lines.join("\n")}</pre>
+                        <p className="muted small" style={{ margin: 0 }}>
+                          Emailed once to {mgr}{sentSummary.mailStatus === "failed" ? " (sending failed, see the outbox in the download)" : ""}.
+                        </p>
+                      </>
+                    ) : <p className="muted" style={{ margin: 0 }}>Not sent yet: waiting on {open} creator{open === 1 ? "" : "s"}.</p>}
+                  </div>
+                );
+              })}
               <h2 style={{ marginTop: 24 }}>Emails to the manager</h2>
               {!toManager.length && <p className="muted">None yet.</p>}
               {[...toManager].reverse().map((m, k) => (

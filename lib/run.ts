@@ -9,7 +9,7 @@ import { logMail, sendMails, type OutMail } from "./mail";
 import type { Parsed } from "./parse";
 import { decideReply, decideSweep, offerOnTable, summaryLine, type Decision } from "./rules";
 import { store } from "./store";
-import { isFinal, type InviteState, type MailRecord, type Run, type Summary } from "./types";
+import { isFinal, type InviteState, type MailRecord, type ManagerSummary, type Run, type Summary } from "./types";
 import { mapLimit } from "./util";
 
 export const invKey = (runId: string, inviteId: string) => `inv:${runId}:${inviteId}`;
@@ -183,17 +183,30 @@ export async function sweepAll() {
   return swept;
 }
 
+// Each manager gets one summary of their own creators as soon as all of those are dealt with.
+// The run-level summary (every line) is recorded once the whole sheet is done.
 export async function maybeFinalize(run: Run) {
   const invites = await loadInvites(run.id);
-  if (invites.length < run.total || invites.some((i) => !isFinal(i.status))) return;
+  if (invites.length < run.total) return;
+  const groups = new Map<string, InviteState[]>();
+  for (const inv of invites) {
+    const k = inv.managerEmail.toLowerCase();
+    groups.set(k, [...(groups.get(k) ?? []), inv]);
+  }
+  for (const [k, list] of groups) {
+    if (list.some((x) => !isFinal(x.status))) continue;
+    if (!(await store().claim(`msummary:${run.id}:${k}`))) continue; // another call is sending it
+    const lines = list.map(summaryLine);
+    const [rec] = await sendMails(run.id, run.mode, [{ to: list[0].managerEmail, ...summaryMail(lines), kind: "summary", inviteId: null }]);
+    const s: ManagerSummary = { manager: list[0].managerEmail, lines, sentAt: Date.now(), mailStatus: rec?.status };
+    await store().put(`msummary:${run.id}:${k}`, s);
+  }
+  if (invites.some((x) => !isFinal(x.status))) return;
   if (!(await store().claim(`summary:${run.id}`))) return;
-  const lines = invites.map(summaryLine);
-  const to = run.managerEmails.length ? run.managerEmails : [...new Set(invites.map((i) => i.managerEmail))];
-  const m = summaryMail(lines);
-  const recs = await sendMails(run.id, run.mode, to.map((t) => ({ to: t, ...m, kind: "summary", inviteId: null })));
+  const sent = (await store().list<Partial<ManagerSummary>>(`msummary:${run.id}:`)).filter((x) => x.lines);
   const summary: Summary = {
-    claimedAt: Date.now(), sentAt: Date.now(), lines, to,
-    mailStatus: recs.some((r) => r.status === "failed") ? "failed" : recs[0]?.status,
+    claimedAt: Date.now(), sentAt: Date.now(), lines: invites.map(summaryLine), to: [...groups.values()].map((l) => l[0].managerEmail),
+    mailStatus: sent.some((x) => x.mailStatus === "failed") ? "failed" : sent[0]?.mailStatus,
   };
   await store().put(`summary:${run.id}`, summary);
 }
@@ -201,13 +214,17 @@ export async function maybeFinalize(run: Run) {
 export async function getView(runId: string) {
   const run = await loadRun(runId);
   if (!run) return null;
-  const [invites, mails, summary] = await Promise.all([
+  const [invites, mails, summary, managerSummaries] = await Promise.all([
     loadInvites(runId),
     store().list<MailRecord>(`mail:${runId}:`),
     store().get<Summary>(`summary:${runId}`),
+    store().list<Partial<ManagerSummary>>(`msummary:${runId}:`),
   ]);
   const done = invites.filter((i) => isFinal(i.status)).length;
-  return { run, invites, mails, summary: summary?.lines ? summary : null, done, total: run.total };
+  return {
+    run, invites, mails, summary: summary?.lines ? summary : null, done, total: run.total,
+    managerSummaries: managerSummaries.filter((m): m is ManagerSummary => Boolean(m.lines)),
+  };
 }
 
 // Every saved campaign, newest first, with the numbers the Campaigns page shows.

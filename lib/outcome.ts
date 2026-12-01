@@ -11,10 +11,10 @@ export async function outcomeWorkbook(v: View): Promise<Buffer> {
   const iso = (t: number) => new Date(t).toISOString();
 
   const sum = wb.addWorksheet("Summary");
-  sum.addRow(["invite_id", "status", "fee", "creator_id", "creator", "email", "note", "line", "status_label"]);
+  sum.addRow(["invite_id", "status", "fee", "creator_id", "creator", "email", "note", "line", "status_label", "manager_email"]);
   for (const i of v.invites) {
     const fee = i.status === "CONFIRMED" && i.agreedFee !== null ? i.agreedFee : "-";
-    sum.addRow([i.inviteId, i.status, fee, i.creator.id, i.creator.name, i.creator.email, i.lastEvent, summaryLine(i), statusLabel(i)]);
+    sum.addRow([i.inviteId, i.status, fee, i.creator.id, i.creator.name, i.creator.email, i.lastEvent, summaryLine(i), statusLabel(i), i.managerEmail]);
   }
 
   // Totals: the numbers a manager asks for first
@@ -50,6 +50,15 @@ export async function outcomeWorkbook(v: View): Promise<Buffer> {
   const out = wb.addWorksheet("Outbox");
   out.addRow(["time (UTC)", "direction", "invite_id", "from", "to", "subject", "kind", "status", "body"]);
   for (const m of v.mails) out.addRow([iso(m.at), m.direction, m.inviteId ?? "", m.from, m.to, m.subject, m.kind, m.status + (m.error ? `: ${m.error}` : ""), m.body]);
+
+  const mgr = wb.addWorksheet("By manager");
+  mgr.addRow(["manager_email", "creators", "confirmed", "denied", "no_response", "needs_team_review", "total_agreed_fees", "summary_emailed"]);
+  for (const m of [...new Set(v.invites.map((i) => i.managerEmail))]) {
+    const mine = v.invites.filter((i) => i.managerEmail === m);
+    const n = (st: string) => mine.filter((i) => i.status === st).length;
+    const sentSummary = v.managerSummaries.find((x) => x.manager.toLowerCase() === m.toLowerCase());
+    mgr.addRow([m, mine.length, n("CONFIRMED"), n("DECLINED"), n("NO_RESPONSE"), n("ESCALATED"), mine.reduce((t, i) => t + (i.status === "CONFIRMED" ? i.agreedFee ?? 0 : 0), 0), sentSummary ? (sentSummary.mailStatus === "failed" ? "failed" : "yes") : "not yet"]);
+  }
 
   const esc = wb.addWorksheet("Escalations");
   esc.addRow(["invite_id", "creator", "manager_email", "reason"]);

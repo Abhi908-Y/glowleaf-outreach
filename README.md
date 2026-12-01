@@ -1,7 +1,7 @@
 # Glowleaf Creator Outreach
 
 Upload an Excel roster. Each creator gets a real email with an offer at their standard fee, their replies are read from Gmail
-and handled within the approved maximum, silent creators get one reminder, and the brand manager gets one summary plus an Excel
+and handled within the approved maximum, silent creators get one reminder, and each manager gets one summary of their own creators plus an Excel
 result. There is no demo mode: every email is real.
 
 ## How it works
@@ -46,6 +46,7 @@ Summary lines are `INV-001 | CONFIRMED | 12000`, `INV-002 | DECLINED | -`, `INV-
 - Silent: one reminder after `REMINDER_AFTER_MIN` (40), then `NO_RESPONSE` after `CUTOFF_AFTER_MIN` (40) more. `HARD_DEADLINE_MIN` (110) from upload closes anything still open, so the summary goes out within 2 hours.
 - "Don't email me again": declined, nothing more sent, not even a thank-you.
 - Every creator email subject starts `[INV-xxx]`. The summary subject is `Creator outreach summary`.
+- Escalations go to the manager on that invitation's row. Each manager gets one summary with only their own creators' lines, sent as soon as all of those are dealt with (several creators can share a manager). The results Excel has a `By manager` sheet.
 
 ## Connect Gmail (one time)
 

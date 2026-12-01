@@ -95,6 +95,14 @@ export interface MailRecord {
   error?: string;
 }
 
+// What one manager is emailed: only the invitations that manager is responsible for.
+export interface ManagerSummary {
+  manager: string;
+  lines: string[];
+  sentAt: number;
+  mailStatus?: MailRecord["status"];
+}
+
 export interface Summary {
   claimedAt: number;
   sentAt?: number;
