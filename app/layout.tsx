@@ -9,7 +9,7 @@ import "./globals.css";
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-jakarta" });
 
 export const metadata: Metadata = {
-  title: "Glowleaf Creator Outreach",
+  title: "Glowleaf Influencer Program",
   description: "Upload a creator roster. Offers go out, replies are handled within fee limits, and the manager gets one summary.",
 };
 
@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="wrap">
             <nav className="nav">
               <Link href="/" className="brand">
-                <Leaf className="brand-leaf" /> Glowleaf
+                <Leaf className="brand-leaf" /> Glowleaf Influencer Program
               </Link>
               <div className="nav-links">
                 <Link className="plain" href="/#how">How it runs</Link>
@@ -43,7 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {children}
         <footer className="foot">
           <div className="wrap">
-            <Link href="/" className="brand"><Leaf className="brand-leaf" /> Glowleaf</Link>
+            <Link href="/" className="brand"><Leaf className="brand-leaf" /> Glowleaf Influencer Program</Link>
             <span>Fees follow fixed rules and the approved maximum is never exceeded. AI only reads replies and drafts wording.</span>
             <span><Link href="/connect">Gmail</Link> · <a href="/api/template">Template</a></span>
           </div>

@@ -32,21 +32,15 @@ export default function Home() {
             <h1>Launch new <em>campaigns</em> in hours, not days.</h1>
           </div>
           <div className="side-copy">
-            <p>Glowleaf offers every creator their standard fee, handles the replies within your approved maximum, and tells you only what needs a decision.</p>
+            <p>The Glowleaf Influencer Program offers every creator their standard fee, handles the replies within your approved maximum, and tells you only what needs a decision.</p>
             <div className="row">
               <a className="btn white big" href="#upload">Upload a roster →</a>
-              <Link className="btn big" href="/connect">Connect Gmail →</Link>
             </div>
           </div>
         </div>
       </section>
 
       <div className="wrap">
-        <div className="notice" style={{ marginTop: 28 }}>
-          <strong>This is a real tool.</strong>
-          Real emails are sent to the creators in your file from the connected Gmail, and their replies are read and acted on automatically. Check the emails in your sheet before you upload.
-        </div>
-
         <section className="block center">
           <span className="eyebrow"><i /> The result</span>
           <h2 className="section-title">Built so every campaign <span className="hl">closes in a day.</span></h2>
@@ -68,7 +62,7 @@ export default function Home() {
 
         <section className="block center">
           <span className="eyebrow"><i /> Fits your workflow</span>
-          <h2 className="section-title">Glowleaf fits your workflow, <span className="hl">not the other way around.</span></h2>
+          <h2 className="section-title">The Glowleaf Influencer Program fits your workflow, <span className="hl">not the other way around.</span></h2>
           <div className="cards4" style={{ textAlign: "left", marginTop: 28 }}>
             {FITS.map((f) => <div className="mini" key={f.t}><div className="ico" style={{ background: f.c }}>{f.ico}</div><h3>{f.t}</h3><p>{f.p}</p></div>)}
           </div>
@@ -113,7 +107,6 @@ export default function Home() {
           <h2>Ready to close your next <em>campaign in a day?</em></h2>
           <div className="row">
             <a className="btn white big" href="#upload">Upload a roster →</a>
-            <Link className="btn big" href="/connect">Connect Gmail →</Link>
           </div>
         </section>
       </div>
