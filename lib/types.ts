@@ -1,4 +1,4 @@
-export type Status = "OFFERED" | "CONFIRMED" | "DECLINED" | "NO_RESPONSE" | "ESCALATED";
+export type Status = "OFFERED" | "CONFIRMED" | "DECLINED" | "NO_RESPONSE" | "ESCALATED" | "MISSING_DATA";
 
 export const isFinal = (s: Status) => s !== "OFFERED";
 
@@ -18,6 +18,7 @@ export interface Invitation {
   deliverables: string;
   postDeadline: string;
   managerEmail: string;
+  missing?: string[]; // what the sheet left out (campaign, deliverables, fees...): such an invitation is never emailed
 }
 
 export interface Issue {
@@ -66,6 +67,7 @@ export interface InviteState {
   reminders: number; // follow-ups sent so far
   doNotContact: boolean;
   escalationReason: string | null;
+  missing?: string[];
   lastEvent: string;
   lastOutboundAt: number;
   updatedAt: number;

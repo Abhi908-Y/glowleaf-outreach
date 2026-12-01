@@ -5,9 +5,10 @@ import { lifecycle, OUTCOME_LABEL, STATUS_LABEL, statusKey, statusLabel, type Ou
 import type { InviteState, MailRecord, Run } from "@/lib/types";
 
 interface View { run: Run; invites: InviteState[]; mails: MailRecord[]; summary: { lines: string[]; to: string[]; mailStatus?: string } | null; managerSummaries: { manager: string; lines: string[]; sentAt: number; mailStatus?: string }[]; done: number; total: number }
-type Tab = "overview" | "sent" | "replies" | "deals" | "summary";
+type Tab = "overview" | "sent" | "replies" | "deals" | "missing" | "summary";
 
-const KEYS: StatusKey[] = ["CONFIRMED", "COUNTER", "OFFERED", "ESCALATED", "DECLINED", "NO_RESPONSE"];
+const KEYS: StatusKey[] = ["CONFIRMED", "COUNTER", "OFFERED", "ESCALATED", "DECLINED", "NO_RESPONSE", "MISSING_DATA"];
+const BOARD = KEYS.filter((k) => k !== "MISSING_DATA");
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -50,6 +51,7 @@ export default function RunView({ id }: { id: string }) {
     { key: "sent", name: "Outreach", n: sent.length },
     { key: "replies", name: "Replies received", n: replies.length },
     { key: "deals", name: "Deals", n: counts.CONFIRMED },
+    { key: "missing", name: "Missing data", n: counts.MISSING_DATA },
     { key: "summary", name: "Summary", n: v.managerSummaries.length },
   ];
 
@@ -104,7 +106,7 @@ export default function RunView({ id }: { id: string }) {
                   <summary>
                     <b>{i.inviteId}</b>
                     <span>{i.creator.name}<br /><span className="muted small">{i.creator.email}</span></span>
-                    <span className="small">{inr(i.creator.standardFee)} <span className="muted">(max {inr(i.creator.maxFee)})</span></span>
+                    <span className="small">{i.status === "MISSING_DATA" ? <span className="muted">fees not used</span> : <>{inr(i.creator.standardFee)} <span className="muted">(max {inr(i.creator.maxFee)})</span></>}</span>
                     <span>
                       <span className={`badge ${statusKey(i)}`}>{statusLabel(i)}</span>
                       {i.status === "CONFIRMED" && i.agreedFee !== null && <b> {inr(i.agreedFee)}</b>}
@@ -175,6 +177,25 @@ export default function RunView({ id }: { id: string }) {
             </>
           )}
 
+          {tab === "missing" && (
+            <>
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+                <h2 style={{ margin: 0 }}>Missing data</h2>
+              </div>
+              <p className="muted">These influencers were not emailed because the sheet left out something needed for the offer: the campaign name, the deliverables, the posting deadline, or the standard or maximum fee. Fix the sheet and upload it again for them. Their manager is told in the summary.</p>
+              {!counts.MISSING_DATA && <p className="muted">Nothing is missing in this sheet.</p>}
+              {invites.filter((i) => i.status === "MISSING_DATA").map((i) => (
+                <div className="mail" key={i.inviteId} style={{ padding: "12px 14px" }}>
+                  <b>{i.creator.name}</b> <span className="muted small">{i.inviteId} · {i.creator.email} · manager {i.managerEmail}</span>
+                  <div style={{ marginTop: 6 }}>
+                    {(i.missing ?? []).map((m) => <span key={m} className="badge MISSING_DATA" style={{ marginRight: 6 }}>missing: {m}</span>)}
+                  </div>
+                  <div className="muted small" style={{ marginTop: 6 }}>Campaign: {i.campaign || "—"} · Deliverables: {i.deliverables || "—"} · Post by: {i.postDeadline || "—"}</div>
+                </div>
+              ))}
+            </>
+          )}
+
           {tab === "deals" && (
             <>
               <h2>Deals</h2>
@@ -182,7 +203,7 @@ export default function RunView({ id }: { id: string }) {
                 {inr(invites.reduce((s, i) => s + (i.status === "CONFIRMED" ? i.agreedFee ?? 0 : 0), 0))} committed across {counts.CONFIRMED} confirmed creator{counts.CONFIRMED === 1 ? "" : "s"}.
               </p>
               <div className="board">
-                {KEYS.map((s) => (
+                {BOARD.map((s) => (
                   <div className="col" key={s}>
                     <h3><span className={`badge ${s}`}>{STATUS_LABEL[s]}</span><span className="muted">{counts[s]}</span></h3>
                     {invites.filter((i) => statusKey(i) === s).map((i) => (
@@ -310,6 +331,7 @@ function LifecycleCard({ invites, mails }: { invites: InviteState[]; mails: Mail
     <div className="card lc">
       <h2>How the campaign went</h2>
       <div className="lcstep"><b>1. Offers emailed</b><span>{L.offers}</span></div>
+      {o.missing_data > 0 && <div className="lcstep"><b>Not emailed: missing data in the sheet</b><span>{o.missing_data}</span></div>}
       <div className="lcstep"><b>2. Creators replied</b><span>{L.replied} ({pct(L.replied)})</span></div>
       {rows.filter(([k]) => o[k]).map(([k, tone]) => (
         <div className="lcrow" key={k}>

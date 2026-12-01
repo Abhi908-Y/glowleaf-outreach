@@ -44,14 +44,15 @@ What is in the roster: uninvited creators (one with no email, which must be acce
 | `edge-02-unknown-creator` | UNKNOWN_CREATOR |
 | `edge-03-creator-no-email` | CREATOR_NO_EMAIL |
 | `edge-04-invitation-no-manager-email` | NO_MANAGER_EMAIL |
-| `edge-05-bad-fees` | CREATOR_BAD_FEE (max below standard; "abc") |
 | `edge-06-duplicate-ids` | DUPLICATE_CREATOR, DUPLICATE_INVITE |
 | `edge-07-missing-column` | MISSING_COLUMN |
 | `edge-08-empty-sheets` | NO_CREATORS, NO_INVITATIONS |
 | `edge-09-not-an-excel-file` | NOT_XLSX |
-| `edge-11-several-problems-at-once` | CREATOR_BAD_EMAIL, BAD_DEADLINE, INVITE_NO_CAMPAIGN, NO_MANAGER_EMAIL, UNKNOWN_CREATOR (all listed together) |
+| `edge-11-several-problems-at-once` | CREATOR_BAD_EMAIL, NO_MANAGER_EMAIL, UNKNOWN_CREATOR (all listed together) |
 
 Accepted with a warning (not rejected): `edge-10-replies-for-unknown-invite` (REPLY_UNKNOWN_INVITE) and `edge-12-replies-sheet-wrong-columns` (REPLIES_IGNORED).
+
+Accepted, with the influencer flagged as **Missing data** (not emailed, shown in the campaign's "Missing data" tab and in their manager's summary; everyone else runs normally): `edge-05-bad-fees` (max below standard; "abc"), `edge-14-missing-fee-and-maximum`, `edge-15-missing-data-per-influencer` (a missing standard fee, maximum fee, campaign name and deliverables). A missing campaign name, deliverables, posting deadline, standard fee or maximum fee never stops the file; a missing sheet or column, an unknown creator, a creator with no email, or an invitation with no manager email still does.
 
 ## Notes
 

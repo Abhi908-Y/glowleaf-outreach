@@ -85,13 +85,13 @@ const E = [
   ["edge-02-unknown-creator.xlsx", "INV-006 is for creator C999, who is not on the roster", "Rejected: UNKNOWN_CREATOR"],
   ["edge-03-creator-no-email.xlsx", "Creator C003 has no email", "Rejected: CREATOR_NO_EMAIL"],
   ["edge-04-invitation-no-manager-email.xlsx", "INV-004 has no manager email", "Rejected: NO_MANAGER_EMAIL"],
-  ["edge-05-bad-fees.xlsx", "C002 max fee (9000) is below standard (12000); C004 standard fee is \"abc\"", "Rejected: CREATOR_BAD_FEE (twice)"],
+  ["edge-05-bad-fees.xlsx", "C002 max fee (9000) is below standard (12000); C004 standard fee is \"abc\"", "ACCEPTED: those two influencers are flagged Missing data and not emailed; the rest run"],
   ["edge-06-duplicate-ids.xlsx", "Creator C001 and invite INV-002 each appear twice", "Rejected: DUPLICATE_CREATOR and DUPLICATE_INVITE"],
   ["edge-07-missing-column.xlsx", "The Invitations sheet has no post_deadline column", "Rejected: MISSING_COLUMN"],
   ["edge-08-empty-sheets.xlsx", "Both sheets have headers but no rows", "Rejected: NO_CREATORS and NO_INVITATIONS"],
   ["edge-09-not-an-excel-file.xlsx", "Plain text renamed to .xlsx", "Rejected: NOT_XLSX. Site keeps running"],
   ["edge-10-replies-for-unknown-invite.xlsx", "Valid file; the Replies sheet has a reply for INV-777, which does not exist", "ACCEPTED, with warning REPLY_UNKNOWN_INVITE; that reply is ignored"],
-  ["edge-11-several-problems-at-once.xlsx", "Bad creator email, unreadable deadline, missing campaign, missing manager email, unknown creator C404", "Rejected: all five problems listed together"],
+  ["edge-11-several-problems-at-once.xlsx", "Bad creator email, missing manager email, unknown creator C404 (an unreadable deadline or missing campaign would only flag that influencer as Missing data)", "Rejected: all three problems listed together"],
   ["edge-12-replies-sheet-wrong-columns.xlsx", "Valid file; the Replies sheet has columns \"who\" and \"what\"", "ACCEPTED, with warning REPLIES_IGNORED"],
 ];
 E.forEach((r) => ec.addRow([...r, ""]));

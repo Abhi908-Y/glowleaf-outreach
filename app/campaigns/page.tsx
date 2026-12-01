@@ -27,7 +27,7 @@ export default async function Campaigns() {
         </div>
       ) : (
         <div className="clist">
-          {items.map(({ run, done, confirmed, committed, noResponse, escalated }) => (
+          {items.map(({ run, done, confirmed, committed, noResponse, escalated, missingData }) => (
             <Link key={run.id} href={`/run/${run.id}`} className="ccard">
               <span className="cnum">#{run.number}</span>
               <div className="cmain">
@@ -40,6 +40,7 @@ export default async function Campaigns() {
                 <span><b>{inr(committed)}</b> committed</span>
                 <span><b>{noResponse}</b> no reply</span>
                 <span><b>{escalated}</b> need review</span>
+                <span><b>{missingData}</b> missing data</span>
               </div>
               <span className={`cprog ${done === run.total ? "done" : ""}`}>{done === run.total ? "Complete" : `${done}/${run.total} dealt with`}</span>
               <span className="cgo">Open lifecycle →</span>

@@ -9,7 +9,7 @@ result. There is no demo mode: every email is real.
 | Component | Tech | Role |
 |---|---|---|
 | App + API | Next.js on Vercel | Upload page, dashboard, `/api/upload`, `/api/sweep`, Gmail sign-in |
-| Validator | `lib/parse.ts` | Missing sheet or column, unknown creator, no creator email, no manager email, bad fees. On failure the manager is emailed and nothing goes to creators |
+| Validator | `lib/parse.ts` | Missing sheet or column, unknown creator, no creator email, no manager email. A gap in the campaign name, deliverables, deadline or fees only flags that influencer as "Missing data" (not emailed). On failure the manager is emailed and nothing goes to creators |
 | Rules engine | `lib/rules.ts` (no AI) | Decides every fee and send. Never above `max_fee`. One counter, one clarification, one follow-up, opt-out, escalation |
 | AI | Gemini Flash (`GEMINI_MODEL`) | Reads a reply into `{intent, fee, exclusivity, ad rights, other terms, opt-out}` and writes the offer's opening lines. A fee it returns must literally appear in the reply, otherwise the reply is treated as unclear |
 | Mail | Gmail API (`lib/gmail.ts`) | One connected Google account sends every email. Replies are read by polling its inbox and matched to the invitation by Gmail thread, then by `[INV-xxx]` in the subject plus the sender address |

@@ -76,8 +76,9 @@ export function escalationMail(inv: InviteState, reason: string, replyText: stri
   };
 }
 
-export function summaryMail(lines: string[]) {
-  return { subject: "Creator outreach summary", text: `${lines.join("\n")}\n` };
+export function summaryMail(lines: string[], notes: string[] = []) {
+  const extra = notes.length ? `\nNot contacted because the sheet had missing data:\n${notes.map((n) => `  - ${n}`).join("\n")}\n` : "";
+  return { subject: "Creator outreach summary", text: `${lines.join("\n")}\n${extra}` };
 }
 
 export function validationMail(issues: Issue[], fileName: string) {

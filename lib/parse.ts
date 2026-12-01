@@ -96,6 +96,7 @@ export async function parseWorkbook(buf: Buffer | ArrayBuffer): Promise<Parsed> 
 
   const seenInvites = new Set<string>();
   const checkedCreators = new Set<string>();
+  const feeGaps = new Map<string, string[]>();
   const managerSeen = new Set<string>();
   for (const r of iData.rows) {
     const { invite_id: inviteId, creator_id: creatorId, campaign, deliverables, post_deadline: dl, manager_email: mgr } = r.v;
@@ -106,13 +107,15 @@ export async function parseWorkbook(buf: Buffer | ArrayBuffer): Promise<Parsed> 
     seenInvites.add(inviteId);
     if (!mgr) at("NO_MANAGER_EMAIL", `Invitation ${inviteId} has no manager email.`);
     else if (!EMAIL.test(mgr)) at("BAD_MANAGER_EMAIL", `Invitation ${inviteId} has an invalid manager email "${mgr}".`);
-    if (!campaign) at("INVITE_NO_CAMPAIGN", `Invitation ${inviteId} has no campaign.`);
-    if (!deliverables) at("INVITE_NO_DELIVERABLES", `Invitation ${inviteId} has no deliverables.`);
+    // Gaps in the campaign details or the fees do not stop the file: that one influencer is not emailed and is listed as "Missing data".
+    const missing: string[] = [];
+    if (!campaign) missing.push("campaign name");
+    if (!deliverables) missing.push("deliverables");
     let deadline = dl;
-    if (!dl) at("INVITE_NO_DEADLINE", `Invitation ${inviteId} has no posting deadline.`);
+    if (!dl) missing.push("posting deadline");
     else if (!/^\d{4}-\d{2}-\d{2}/.test(dl)) {
       const t = Date.parse(dl);
-      if (Number.isNaN(t)) at("BAD_DEADLINE", `Invitation ${inviteId} has an unreadable posting deadline "${dl}".`);
+      if (Number.isNaN(t)) missing.push("posting deadline (unreadable)");
       else deadline = new Date(t).toISOString().slice(0, 10);
     }
 
@@ -132,14 +135,20 @@ export async function parseWorkbook(buf: Buffer | ArrayBuffer): Promise<Parsed> 
       if (!c.v.niche) warn("CREATOR_NO_NICHE", `Creator ${creatorId} has no niche, so their offer will not mention a content area.`);
       if (!email) cerr("CREATOR_NO_EMAIL", `Creator ${creatorId} (${c.v.name || "unnamed"}) has no email, so they cannot be reached.`);
       else if (!EMAIL.test(email)) cerr("CREATOR_BAD_EMAIL", `Creator ${creatorId} has an invalid email "${email}".`);
-      if (std === null) cerr("CREATOR_BAD_FEE", `Creator ${creatorId} has no valid standard_fee.`);
-      if (max === null) cerr("CREATOR_BAD_FEE", `Creator ${creatorId} has no valid max_fee.`);
-      if (std !== null && max !== null && max < std) cerr("CREATOR_BAD_FEE", `Creator ${creatorId} has a max_fee (${max}) below the standard_fee (${std}).`);
-      if (std !== null && max !== null && email && EMAIL.test(email)) {
-        out.creators.push({ id: creatorId, name: c.v.name || creatorId, email, niche: c.v.niche, standardFee: std, maxFee: max });
+      const gaps: string[] = [];
+      if (std === null) gaps.push("standard fee");
+      if (max === null) gaps.push("maximum fee");
+      if (std !== null && max !== null && max < std) gaps.push("valid maximum fee (it is below the standard fee)");
+      feeGaps.set(creatorId, gaps);
+      if (email && EMAIL.test(email)) {
+        out.creators.push({ id: creatorId, name: c.v.name || creatorId, email, niche: c.v.niche, standardFee: std ?? 0, maxFee: max ?? 0 });
       }
     }
-    out.invitations.push({ inviteId, creatorId, campaign, deliverables, postDeadline: deadline, managerEmail: mgr });
+    missing.push(...(feeGaps.get(creatorId) ?? []));
+    if (missing.length) {
+      out.warnings.push({ code: "INVITE_MISSING_DATA", message: `Invitation ${inviteId} is missing ${missing.join(", ")}, so ${c.v.name || creatorId} was not emailed and is listed under Missing data.`, sheet: "Invitations", row: r.n });
+    }
+    out.invitations.push({ inviteId, creatorId, campaign, deliverables, postDeadline: deadline, managerEmail: mgr, ...(missing.length ? { missing } : {}) });
   }
   out.managerEmails = [...managerSeen];
 

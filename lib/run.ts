@@ -39,14 +39,17 @@ export async function createRun(parsed: Parsed, opts: { fileName: string; name?:
   const invites: InviteState[] = parsed.invitations.map((v, i) => ({
     runId: id, order: i + 1, inviteId: v.inviteId, creator: creators.get(v.creatorId)!, campaign: v.campaign,
     deliverables: v.deliverables, postDeadline: v.postDeadline, managerEmail: v.managerEmail,
-    status: "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminders: 0,
-    doNotContact: false, escalationReason: null, lastEvent: "Offer drafted", lastOutboundAt: now, updatedAt: now,
+    status: v.missing?.length ? "MISSING_DATA" : "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminders: 0,
+    doNotContact: false, escalationReason: null, missing: v.missing,
+    lastEvent: v.missing?.length ? `Not emailed: the sheet is missing ${v.missing.join(", ")}` : "Offer drafted", lastOutboundAt: now, updatedAt: now,
   }));
   await store().put(`run:${id}`, run);
 
+  // An influencer with missing data is never emailed; the rest get their offer.
+  const sendable = invites.filter((i) => i.status === "OFFERED");
   const introAiUntil = Date.now() + 10_000; // after this the plain template opener is used
-  const intros = await mapLimit(invites, 10, (inv) => offerIntro(inv, Date.now() < introAiUntil));
-  const mails: OutMail[] = invites.map((inv, k) => ({
+  const intros = await mapLimit(sendable, 10, (inv) => offerIntro(inv, Date.now() < introAiUntil));
+  const mails: OutMail[] = sendable.map((inv, k) => ({
     to: inv.creator.email, ...creatorMail("offer", inv, undefined, intros[k]),
     kind: "offer", inviteId: inv.inviteId,
   }));
@@ -54,7 +57,7 @@ export async function createRun(parsed: Parsed, opts: { fileName: string; name?:
 
   const failed: InviteState[] = [];
   records.forEach((r, k) => {
-    const inv = invites[k];
+    const inv = sendable[k];
     if (r.status === "failed") {
       inv.status = "ESCALATED";
       inv.escalationReason = `could not be emailed: ${r.error}`;
@@ -233,7 +236,8 @@ export async function maybeFinalize(run: Run) {
     if (list.some((x) => !isFinal(x.status))) continue;
     if (!(await store().claim(`msummary:${run.id}:${k}`))) continue; // another call is sending it
     const lines = list.map(summaryLine);
-    const [rec] = await sendMails(run.id, run.mode, [{ to: list[0].managerEmail, ...summaryMail(lines), kind: "summary", inviteId: null }]);
+    const notes = list.filter((x) => x.status === "MISSING_DATA").map((x) => `${x.inviteId} (${x.creator.name}): missing ${x.missing?.join(", ")}`);
+    const [rec] = await sendMails(run.id, run.mode, [{ to: list[0].managerEmail, ...summaryMail(lines, notes), kind: "summary", inviteId: null }]);
     const s: ManagerSummary = { manager: list[0].managerEmail, lines, sentAt: Date.now(), mailStatus: rec?.status };
     await store().put(`msummary:${run.id}:${k}`, s);
   }
@@ -285,6 +289,7 @@ export async function listCampaigns(limit = 50) {
         confirmed: L.onboarded,
         committed: L.total,
         noResponse: L.byOutcome.no_response,
+        missingData: L.byOutcome.missing_data,
         escalated: L.byOutcome.escalated,
       };
     }),

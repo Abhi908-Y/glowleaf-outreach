@@ -59,12 +59,11 @@ describe("edge-case files", () => {
     ["edge-02-unknown-creator.xlsx", ["UNKNOWN_CREATOR"]],
     ["edge-03-creator-no-email.xlsx", ["CREATOR_NO_EMAIL"]],
     ["edge-04-invitation-no-manager-email.xlsx", ["NO_MANAGER_EMAIL"]],
-    ["edge-05-bad-fees.xlsx", ["CREATOR_BAD_FEE"]],
     ["edge-06-duplicate-ids.xlsx", ["DUPLICATE_CREATOR", "DUPLICATE_INVITE"]],
     ["edge-07-missing-column.xlsx", ["MISSING_COLUMN"]],
     ["edge-08-empty-sheets.xlsx", ["NO_CREATORS", "NO_INVITATIONS"]],
     ["edge-09-not-an-excel-file.xlsx", ["NOT_XLSX"]],
-    ["edge-11-several-problems-at-once.xlsx", ["CREATOR_BAD_EMAIL", "BAD_DEADLINE", "INVITE_NO_CAMPAIGN", "NO_MANAGER_EMAIL", "UNKNOWN_CREATOR"]],
+    ["edge-11-several-problems-at-once.xlsx", ["CREATOR_BAD_EMAIL", "NO_MANAGER_EMAIL", "UNKNOWN_CREATOR"]],
   ];
   for (const [name, codes] of cases) {
     it(`${name} is rejected with ${codes.join(", ")}`, async () => {
@@ -108,11 +107,42 @@ describe("plain 100-influencer input sheet", () => {
 });
 
 describe("missing information", () => {
-  it("a missing fee or maximum stops the whole file", async () => {
+  it("a missing fee or maximum does not stop the file: that influencer is flagged as missing data", async () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const p = await parseWorkbook(file("edge-14-missing-fee-and-maximum.xlsx"));
-    expect(p.ok).toBe(false);
-    expect(p.errors.filter((e) => e.code === "CREATOR_BAD_FEE")).toHaveLength(2);
+    expect(p.ok).toBe(true);
+    expect(p.invitations.filter((i) => i.missing?.length).map((i) => [i.inviteId, i.missing])).toEqual([["INV-001", ["standard fee"]], ["INV-003", ["maximum fee"]]]);
+  });
+  it("a maximum below the standard fee, or an unreadable fee, is flagged too", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const p = await parseWorkbook(file("edge-05-bad-fees.xlsx"));
+    expect(p.ok).toBe(true);
+    expect(p.invitations.filter((i) => i.missing?.length).map((i) => i.inviteId)).toEqual(["INV-002", "INV-004"]);
+  });
+  it("missing data is never emailed, shows in the run and in the manager summary", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, getView, handleReply } = await import("@/lib/run");
+    const p = await parseWorkbook(file("edge-15-missing-data-per-influencer.xlsx"));
+    expect(p.ok).toBe(true);
+    expect(p.warnings.filter((w) => w.code === "INVITE_MISSING_DATA")).toHaveLength(4);
+    const run = await createRun(p, { fileName: "x", warnings: p.warnings });
+    let v = (await getView(run.id))!;
+    const by = Object.fromEntries(v.invites.map((i) => [i.inviteId, i]));
+    expect(["INV-001", "INV-002", "INV-003", "INV-004"].map((k) => by[k].status)).toEqual(Array(4).fill("MISSING_DATA"));
+    expect(by["INV-003"].missing).toEqual(["campaign name"]);
+    expect(by["INV-004"].missing).toEqual(["deliverables"]);
+    expect(by["INV-005"].status).toBe("OFFERED");
+    // only the complete invitation was emailed
+    expect(v.mails.filter((m) => m.kind === "offer").map((m) => m.inviteId)).toEqual(["INV-005"]);
+    expect(v.summary).toBeNull();
+    await handleReply(run.id, "INV-005", "Yes, happy to do it at the offered fee.", { via: "test", ai: false });
+    v = (await getView(run.id))!;
+    expect(v.summary).not.toBeNull();
+    const mail = v.mails.find((m) => m.kind === "summary")!;
+    expect(mail.body).toContain("INV-001 | MISSING_DATA | -");
+    expect(mail.body).toContain("INV-005 | CONFIRMED | 10000");
+    expect(mail.body).toContain("INV-003 (");
+    expect(mail.body).toContain("missing campaign name");
   });
   it("a missing niche or name only warns, and the emails still read properly", async () => {
     const { parseWorkbook } = await import("@/lib/parse");

@@ -52,17 +52,21 @@ export async function outcomeWorkbook(v: View): Promise<Buffer> {
   for (const m of v.mails) out.addRow([iso(m.at), m.direction, m.inviteId ?? "", m.from, m.to, m.subject, m.kind, m.status + (m.error ? `: ${m.error}` : ""), m.body]);
 
   const mgr = wb.addWorksheet("By manager");
-  mgr.addRow(["manager_email", "creators", "confirmed", "denied", "no_response", "needs_team_review", "total_agreed_fees", "summary_emailed"]);
+  mgr.addRow(["manager_email", "creators", "confirmed", "denied", "no_response", "needs_team_review", "missing_data", "total_agreed_fees", "summary_emailed"]);
   for (const m of [...new Set(v.invites.map((i) => i.managerEmail))]) {
     const mine = v.invites.filter((i) => i.managerEmail === m);
     const n = (st: string) => mine.filter((i) => i.status === st).length;
     const sentSummary = v.managerSummaries.find((x) => x.manager.toLowerCase() === m.toLowerCase());
-    mgr.addRow([m, mine.length, n("CONFIRMED"), n("DECLINED"), n("NO_RESPONSE"), n("ESCALATED"), mine.reduce((t, i) => t + (i.status === "CONFIRMED" ? i.agreedFee ?? 0 : 0), 0), sentSummary ? (sentSummary.mailStatus === "failed" ? "failed" : "yes") : "not yet"]);
+    mgr.addRow([m, mine.length, n("CONFIRMED"), n("DECLINED"), n("NO_RESPONSE"), n("ESCALATED"), n("MISSING_DATA"), mine.reduce((t, i) => t + (i.status === "CONFIRMED" ? i.agreedFee ?? 0 : 0), 0), sentSummary ? (sentSummary.mailStatus === "failed" ? "failed" : "yes") : "not yet"]);
   }
 
   const esc = wb.addWorksheet("Escalations");
   esc.addRow(["invite_id", "creator", "manager_email", "reason"]);
   for (const i of v.invites.filter((x) => x.status === "ESCALATED")) esc.addRow([i.inviteId, i.creator.name, i.managerEmail, i.escalationReason ?? ""]);
+
+  const md = wb.addWorksheet("Missing data");
+  md.addRow(["invite_id", "creator_id", "creator", "email", "campaign", "deliverables", "post_deadline", "manager_email", "what_is_missing"]);
+  for (const i of v.invites.filter((x) => x.status === "MISSING_DATA")) md.addRow([i.inviteId, i.creator.id, i.creator.name, i.creator.email, i.campaign, i.deliverables, i.postDeadline, i.managerEmail, (i.missing ?? []).join(", ")]);
 
   for (const ws of wb.worksheets) {
     ws.getRow(1).font = { bold: true };

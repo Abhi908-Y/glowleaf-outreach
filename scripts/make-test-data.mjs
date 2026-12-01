@@ -229,6 +229,11 @@ await save("edge-11-several-problems-at-once.xlsx", {
 await save("edge-12-replies-sheet-wrong-columns.xlsx", { Creators: [CH, ...bC()], Invitations: [IH, ...bI()], Replies: [["who", "what"], ["INV-001", "Yes"]] });
 await save("edge-13-missing-niche-and-name.xlsx", { Creators: [CH, ...bC().map((r, i) => (i === 1 ? [r[0], r[1], r[2], "", r[4], r[5]] : i === 3 ? [r[0], "", ...r.slice(2)] : r))], Invitations: [IH, ...bI()] });
 await save("edge-14-missing-fee-and-maximum.xlsx", { Creators: [CH, ...bC().map((r, i) => (i === 0 ? [...r.slice(0, 4), "", 14000] : i === 2 ? [...r.slice(0, 5), ""] : r))], Invitations: [IH, ...bI()] });
+// Per-influencer gaps: the file still runs, those influencers are not emailed and show as "Missing data".
+await save("edge-15-missing-data-per-influencer.xlsx", {
+  Creators: [CH, ...bC().map((r, i) => (i === 0 ? [...r.slice(0, 4), "", 14000] : i === 1 ? [...r.slice(0, 5), ""] : r))],
+  Invitations: [IH, ...bI().map((r, i) => (i === 2 ? [r[0], r[1], "", r[3], r[4], r[5]] : i === 3 ? [r[0], r[1], r[2], "", r[4], r[5]] : r))],
+});
 writeFileSync(`${OUT}/edge-09-not-an-excel-file.xlsx`, "This is plain text, not an Excel workbook.\n");
 
 const counts = {};

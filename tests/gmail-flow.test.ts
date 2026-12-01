@@ -70,7 +70,7 @@ describe("results workbook", () => {
     const v = (await getView(run.id))!;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await outcomeWorkbook(v)) as unknown as ArrayBuffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Totals", "Onboarded creators", "Outbox", "By manager", "Escalations"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Totals", "Onboarded creators", "Outbox", "By manager", "Escalations", "Missing data"]);
     expect(wb.getWorksheet("Onboarded creators")!.rowCount - 1).toBe(2);
     let found = false;
     wb.getWorksheet("Totals")!.eachRow((r) => { if (String(r.getCell(1).value).startsWith("Total agreed fees")) { found = true; expect(Number(r.getCell(2).value)).toBe(23000); } });
