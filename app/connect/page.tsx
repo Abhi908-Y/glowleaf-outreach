@@ -29,9 +29,6 @@ export default async function Connect({ searchParams }: { searchParams: Promise<
               <p style={{ marginTop: 0 }}><span className="badge CONFIRMED">CONNECTED</span> <b>{acct.email}</b></p>
               <p className="muted small">Emails are sent as {cfg.fromName()} &lt;{acct.email}&gt;. New replies are read from this inbox every few seconds while a campaign page is open, and every 5 minutes by the scheduler.</p>
               {err && <ul className="issues"><li><span className="code">LAST CHECK FAILED</span>{err.message}</li></ul>}
-              <form action="/api/auth/google/disconnect" method="post" style={{ display: "inline-block", marginRight: 8 }}>
-                <button className="btn ghost">Disconnect</button>
-              </form>
               <a className="btn ghost" href="/api/auth/google">Reconnect</a>
             </>
           ) : (

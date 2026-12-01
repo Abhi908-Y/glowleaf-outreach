@@ -6,6 +6,8 @@ import type { InviteState, Issue, MailKind } from "./types";
 
 const first = (name: string) => name.trim().split(/\s+/)[0] || "there";
 const callName = (inv: InviteState) => (inv.creator.name === inv.creator.id ? "" : inv.creator.name); // no name on the sheet: the id stands in
+// Subjects stay plain ASCII (INR, not the rupee sign) so the raw header is readable by any mail script.
+const inrSubject = (n: number) => `INR ${n.toLocaleString("en-IN")}`;
 const sign = "\nWarm regards,\nGlowleaf Creator Team";
 
 export async function offerIntro(inv: InviteState, useAI = true): Promise<string> {
@@ -29,12 +31,12 @@ export function creatorMail(kind: MailKind, inv: InviteState, fee?: number, intr
       };
     case "confirm":
       return {
-        subject: `${id} Confirmed: ${inr(fee ?? 0)} for ${camp}`,
+        subject: `${id} Confirmed: ${inrSubject(fee ?? 0)} for ${camp}`,
         text: `${hi}Wonderful, you're confirmed for "${camp}" at ${inr(fee ?? 0)}.\n\nDeliverables: ${inv.deliverables}\nPost by: ${inv.postDeadline}\n\nWe'll be in touch with the brief and payment details shortly.\n${sign}`,
       };
     case "counter":
       return {
-        subject: `${id} Our best offer for ${camp}: ${inr(fee ?? 0)}`,
+        subject: `${id} Our best offer for ${camp}: ${inrSubject(fee ?? 0)}`,
         text: `${hi}Thank you for sharing your rate. The most we can offer for "${camp}" is ${inr(fee ?? 0)}.\n\nIf that works for you, please reply to this email and we'll lock it in.\n${sign}`,
       };
     case "polite_no":
