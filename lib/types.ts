@@ -31,8 +31,7 @@ export interface Issue {
 export interface Timers {
   reminders: number; // follow-up emails to a silent creator before the window ends
   reminderGapMs: number; // least silence after our last email to a creator before a follow-up
-  windowMs: number; // the countdown: from the first reply until anyone still silent is marked NO_RESPONSE
-  noReplyGraceMs: number; // if nobody has replied at all, the countdown starts this long after upload
+  windowMs: number; // from upload until anyone still silent is marked NO_RESPONSE (the follow-up goes out halfway)
   hardMs: number; // from upload: nothing stays open past this, however often it is extended
 }
 
@@ -42,8 +41,6 @@ export interface Run {
   name: string;
   warnings?: { code: string; message: string; sheet?: string; row?: number }[];
   createdAt: number;
-  firstReplyAt?: number; // the first reply starts the countdown
-  extendedMs?: number; // time added with the dashboard's "Extend" button
   mode: "live" | "simulate";
   fileName: string;
   total: number;

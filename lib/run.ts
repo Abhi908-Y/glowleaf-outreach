@@ -86,7 +86,6 @@ export async function handleReply(
   const run = await loadRun(runId);
   const inv = run && (await store().get<InviteState>(invKey(runId, inviteId)));
   if (!run || !inv) return null;
-  if (!run.firstReplyAt) { run.firstReplyAt = Date.now(); await store().put(`run:${runId}`, run); } // the 5 minute countdown starts here
   await logMail({
     runId, at: meta.at ?? Date.now(), direction: "in", inviteId, to: "Glowleaf", from: meta.from || inv.creator.email,
     subject: meta.subject || `Re: [${inviteId}]`, body: text, kind: "reply", status: "received",
@@ -171,7 +170,7 @@ export async function sweepRun(runId: string) {
   if (!run || (await store().get<Summary>(`summary:${runId}`))) return;
   const now = Date.now();
   for (const inv of await loadInvites(runId)) {
-    const d = decideSweep(inv, now, run.createdAt, run.timers, { firstReplyAt: run.firstReplyAt, extendedMs: run.extendedMs });
+    const d = decideSweep(inv, now, run.createdAt, run.timers);
     if (d) await apply(run, inv, d, "");
   }
   await maybeFinalize(run);
@@ -265,15 +264,6 @@ export async function getView(runId: string) {
     run, invites, mails, summary: summary?.lines ? summary : null, done, total: run.total,
     managerSummaries: managerSummaries.filter((m): m is ManagerSummary => Boolean(m.lines)),
   };
-}
-
-// The dashboard's "Extend" button: five more minutes before anyone still silent is closed.
-export async function extendRun(runId: string, ms = 5 * 60_000) {
-  const run = await loadRun(runId);
-  if (!run || (await store().get(`summary:${runId}`))) return null;
-  run.extendedMs = (run.extendedMs ?? 0) + ms;
-  await store().put(`run:${runId}`, run);
-  return run;
 }
 
 // Every saved campaign, newest first, with the numbers the Campaigns page shows.

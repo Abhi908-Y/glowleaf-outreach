@@ -79,7 +79,7 @@ export default function RunView({ id }: { id: string }) {
         </nav>
 
         <div>
-          <ProgressBanner run={run} done={v.done} total={v.total} onExtend={async () => { await fetch(`/api/runs/${id}/extend`, { method: "POST" }); await load(); }} />
+          <ProgressBanner done={v.done} total={v.total} />
 
           {run.warnings && run.warnings.length > 0 && (
             <div className="notice">
@@ -265,14 +265,8 @@ export default function RunView({ id }: { id: string }) {
   );
 }
 
-// The banner at the top: the countdown to the managers' summary, with a button to add five minutes.
-function ProgressBanner({ run, done, total, onExtend }: { run: Run; done: number; total: number; onExtend: () => Promise<void> }) {
-  const [now, setNow] = useState(() => Date.now());
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+// The banner at the top: waiting for replies, or all done.
+function ProgressBanner({ done, total }: { done: number; total: number }) {
   if (done >= total) {
     return (
       <div className="notice done">
@@ -280,41 +274,9 @@ function ProgressBanner({ run, done, total, onExtend }: { run: Run; done: number
       </div>
     );
   }
-  const windowMs = run.timers.windowMs ?? run.timers.hardMs;
-  const mins = Math.round((windowMs / 60000) * 10) / 10;
-  if (!run.firstReplyAt) {
-    return (
-      <div className="notice running">
-        <strong>Offers are out. We are waiting for the first reply.</strong>
-        The {mins} minute countdown starts as soon as it arrives. {mins} minutes after that, a summary is sent to each manager and any influencer who has not replied is marked no reply.
-      </div>
-    );
-  }
-  const total_ms = windowMs + (run.extendedMs ?? 0);
-  const end = Math.min(run.firstReplyAt + total_ms, run.createdAt + run.timers.hardMs);
-  const left = Math.max(0, end - now);
-  const clock = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}`;
-  const canExtend = end < run.createdAt + run.timers.hardMs;
   return (
     <div className="notice running">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>A summary will be sent to the managers in {left > 0 ? clock : "a moment"}.</strong>
-          That is {mins} minutes after the first reply came in{run.extendedMs ? `, plus ${Math.round(run.extendedMs / 60000)} extra` : ""}. Any influencer who has not replied by then is marked no reply. We are working on it and right now we are negotiating with the influencers.
-        </div>
-        {canExtend && (
-          <button
-            className="btn small"
-            disabled={busy}
-            onClick={async () => { setBusy(true); await onExtend(); setBusy(false); }}
-          >
-            {busy ? "Extending…" : "Extend for 5 more minutes"}
-          </button>
-        )}
-      </div>
-      <div className="countdown">
-        <div className="bar"><i style={{ width: `${Math.min(100, ((total_ms - left) / total_ms) * 100)}%` }} /></div>
-      </div>
+      <strong>Waiting for replies. It might take up to 10 minutes.</strong>
     </div>
   );
 }

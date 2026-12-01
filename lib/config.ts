@@ -14,13 +14,11 @@ export const cfg = {
   geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
   appUrl: () => process.env.APP_URL || "",
   timers: (): Timers => ({
-    // The first reply starts a 5 minute countdown. Anyone silent gets one follow-up halfway; when it ends they are marked
-    // NO_RESPONSE and each manager is emailed. The manager can extend it from the dashboard. If nobody replies at all
-    // the countdown starts after the grace period, and the hard limit keeps the summary inside the owner's two hours.
+    // From the upload: wait 5 minutes for replies, send the silent one follow-up, wait 5 more, then mark them NO_RESPONSE
+    // and email each manager. The hard limit keeps everything inside the owner's two hours.
     reminders: num(process.env.REMINDER_COUNT, 1),
     reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 1) * min,
-    windowMs: num(process.env.WINDOW_MIN, 5) * min,
-    noReplyGraceMs: num(process.env.NO_REPLY_GRACE_MIN, 30) * min,
+    windowMs: num(process.env.WINDOW_MIN, 10) * min,
     hardMs: num(process.env.HARD_DEADLINE_MIN, 110) * min,
   }),
 };

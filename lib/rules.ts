@@ -95,23 +95,20 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
 }
 
 // Timer-driven decisions: the follow-ups, the cut-off, and the hard stop.
-export function decideSweep(
-  inv: InviteState, now: number, createdAt: number, t: Timers,
-  opts: { firstReplyAt?: number | null; extendedMs?: number } = {},
-): Decision | null {
+export function decideSweep(inv: InviteState, now: number, createdAt: number, t: Timers): Decision | null {
   if (isFinal(inv.status)) return null;
-  // The countdown starts at the first reply (the replying side may be late); with no reply at all, after a grace period.
-  // campaigns saved before this have timers without a window or grace: they keep their old single deadline.
+  // The clock runs from the upload: wait half the window for replies, one follow-up to the silent, wait the other half, then close.
+  // campaigns saved before this have timers without a window: they keep their old single deadline.
   const windowMs = t.windowMs ?? t.hardMs;
-  const start = opts.firstReplyAt ?? createdAt + (t.noReplyGraceMs ?? 0);
-  const end = Math.min(start + windowMs + (opts.extendedMs ?? 0), createdAt + t.hardMs);
+  const start = createdAt;
+  const end = Math.min(start + windowMs, createdAt + t.hardMs);
   if (now >= end) {
     return { patch: { status: "NO_RESPONSE", agreedFee: null }, actions: [], event: "Time is up with no answer → NO_RESPONSE" };
   }
   // campaigns saved before follow-ups were counted have reminderSent instead of reminders
   const sent = inv.reminders ?? ((inv as { reminderSent?: boolean }).reminderSent ? 1 : 0);
   const max = t.reminders ?? 1;
-  // one follow-up, halfway through the countdown, and never right after we wrote to them (counter, question)
+  // one follow-up, halfway through the window, and never right after we wrote to them (counter, question)
   const due = Math.max(start + windowMs / 2, inv.lastOutboundAt + (t.reminderGapMs ?? 0));
   if (sent < max && now >= due) {
     const n = sent + 1;

@@ -67,42 +67,26 @@ describe("other rules", () => {
 });
 
 describe("timers", () => {
-  // countdown of 5000 from the first reply; follow-up halfway; 100 minimum silence after we write; grace 20000 if nobody replies
-  const t = { reminders: 1, reminderGapMs: 100, windowMs: 5000, noReplyGraceMs: 20000, hardMs: 60000 };
-  it("nobody is chased or closed before the first reply", () => {
-    expect(decideSweep(inv(), 15000, 0, t)).toBeNull(); // offers went out at 0, still no reply, still inside the grace
+  // 10000 window from the upload at 0: wait 5000 for replies, one follow-up, wait 5000 more, then close; 100 minimum silence after we write
+  const t = { reminders: 1, reminderGapMs: 100, windowMs: 10000, hardMs: 60000 };
+  it("nobody is chased or closed in the first half", () => {
+    expect(decideSweep(inv(), 4900, 0, t)).toBeNull();
   });
-  it("the first reply starts the countdown: one follow-up halfway, everyone still silent closed at the end", () => {
-    const o = { firstReplyAt: 10000 };
-    expect(decideSweep(inv(), 12000, 0, t, o)).toBeNull();
-    const r = decideSweep(inv(), 12500, 0, t, o)!;
+  it("one follow-up after the first half, then everyone still silent is closed at the end", () => {
+    const r = decideSweep(inv(), 5000, 0, t)!;
     expect(r.patch).toEqual({ reminders: 1 });
     expect(r.actions).toEqual([{ type: "mail", kind: "reminder" }]);
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 14900, 0, t, o)).toBeNull(); // only one follow-up
-    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 15000, 0, t, o)!;
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 5000 }), 9900, 0, t)).toBeNull(); // only one follow-up
+    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 5000 }), 10000, 0, t)!;
     expect(closed.patch.status).toBe("NO_RESPONSE");
     expect(closed.actions).toEqual([]); // nothing is sent when we give up
   });
   it("a creator we just wrote to (counter, question) is not chased straight away", () => {
-    const o = { firstReplyAt: 10000 };
-    expect(decideSweep(inv({ lastOutboundAt: 12450 }), 12500, 0, t, o)).toBeNull();
-    expect(decideSweep(inv({ lastOutboundAt: 12450 }), 12550, 0, t, o)!.patch).toEqual({ reminders: 1 });
+    expect(decideSweep(inv({ lastOutboundAt: 4950 }), 5000, 0, t)).toBeNull();
+    expect(decideSweep(inv({ lastOutboundAt: 4950 }), 5050, 0, t)!.patch).toEqual({ reminders: 1 });
   });
-  it("extending adds time before the close", () => {
-    const o = { firstReplyAt: 10000, extendedMs: 5000 };
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 15000, 0, t, o)).toBeNull(); // would have closed
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 20000, 0, t, o)!.patch.status).toBe("NO_RESPONSE");
-  });
-  it("if nobody ever replies, the countdown starts after the grace period", () => {
-    expect(decideSweep(inv(), 22400, 0, t)).toBeNull();
-    expect(decideSweep(inv(), 22500, 0, t)!.patch).toEqual({ reminders: 1 });
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 22500 }), 25000, 0, t)!.patch.status).toBe("NO_RESPONSE");
-  });
-  it("the hard limit closes everything, however far it was extended", () => {
-    expect(decideSweep(inv(), 60000, 0, t, { firstReplyAt: 59000, extendedMs: 999999 })!.patch.status).toBe("NO_RESPONSE");
-  });
-  it("two follow-ups would need reminders: 2, but only one is sent by default", () => {
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 13000, 0, t, { firstReplyAt: 10000 })).toBeNull();
+  it("the hard limit closes everything even if the window is longer", () => {
+    expect(decideSweep(inv(), 60000, 0, { ...t, windowMs: 999999 })!.patch.status).toBe("NO_RESPONSE");
   });
 });
 
