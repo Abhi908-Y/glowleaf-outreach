@@ -28,8 +28,9 @@ export interface Issue {
 }
 
 export interface Timers {
-  reminderGapMs: number; // silence before the one reminder
-  cutoffGapMs: number; // silence after the reminder before NO_RESPONSE
+  reminders: number; // follow-up emails to a silent creator before giving up
+  reminderGapMs: number; // silence before each follow-up
+  cutoffGapMs: number; // silence after the last follow-up before NO_RESPONSE
   hardMs: number; // from upload: anything still open is closed as NO_RESPONSE
 }
 
@@ -59,7 +60,7 @@ export interface InviteState {
   agreedFee: number | null;
   counterSent: boolean;
   clarifySent: boolean;
-  reminderSent: boolean;
+  reminders: number; // follow-ups sent so far
   doNotContact: boolean;
   escalationReason: string | null;
   lastEvent: string;

@@ -34,7 +34,7 @@ const TILES = [
     steps: [
       "Replies are read in the creator's own words: yes, a counter, no, unclear, or \"please stop emailing me\".",
       "Unclear: asked once to clarify, then treated as a no.",
-      "Silent: one reminder, then marked no response.",
+      "Silent: up to two quick follow-ups, then marked no response.",
       "Asked not to be emailed: never emailed again.",
     ],
   },

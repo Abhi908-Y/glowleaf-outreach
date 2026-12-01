@@ -1,7 +1,7 @@
 # Glowleaf Creator Outreach
 
 Upload an Excel roster. Each creator gets a real email with an offer at their standard fee, their replies are read from Gmail
-and handled within the approved maximum, silent creators get one reminder, and each manager gets one summary of their own creators plus an Excel
+and handled within the approved maximum, silent creators get up to two quick follow-ups, and each manager gets one summary of their own creators plus an Excel
 result. There is no demo mode: every email is real.
 
 ## How it works
@@ -10,7 +10,7 @@ result. There is no demo mode: every email is real.
 |---|---|---|
 | App + API | Next.js on Vercel | Upload page, dashboard, `/api/upload`, `/api/sweep`, Gmail sign-in |
 | Validator | `lib/parse.ts` | Missing sheet or column, unknown creator, no creator email, no manager email, bad fees. On failure the manager is emailed and nothing goes to creators |
-| Rules engine | `lib/rules.ts` (no AI) | Decides every fee and send. Never above `max_fee`. One counter, one clarification, one reminder, opt-out, escalation |
+| Rules engine | `lib/rules.ts` (no AI) | Decides every fee and send. Never above `max_fee`. One counter, one clarification, two follow-ups, opt-out, escalation |
 | AI | Gemini Flash (`GEMINI_MODEL`) | Reads a reply into `{intent, fee, exclusivity, ad rights, other terms, opt-out}` and writes the offer's opening lines. A fee it returns must literally appear in the reply, otherwise the reply is treated as unclear |
 | Mail | Gmail API (`lib/gmail.ts`) | One connected Google account sends every email. Replies are read by polling its inbox and matched to the invitation by Gmail thread, then by `[INV-xxx]` in the subject plus the sender address |
 | Storage | Neon Postgres (`DATABASE_URL`) | One JSON row per invitation, per email, per run, plus the Gmail connection. In-memory if unset |
@@ -43,7 +43,7 @@ Summary lines are `INV-001 | CONFIRMED | 12000`, `INV-002 | DECLINED | -`, `INV-
 - Ask at or below the maximum: agreed at that fee. Above it: one counter at the maximum; accepted means confirmed, otherwise a polite no.
 - Exclusivity, ad reuse, or any other non-money term: not agreed, not refused. `ESCALATION [INV-xxx]` goes to the manager (shown as "under review").
 - Unclear: one clarification, then treated as a no.
-- Silent: one reminder after `REMINDER_AFTER_MIN` (40), then `NO_RESPONSE` after `CUTOFF_AFTER_MIN` (40) more. `HARD_DEADLINE_MIN` (110) from upload closes anything still open, so the summary goes out within 2 hours.
+- Silent: follow-up 1 after `REMINDER_AFTER_MIN` (1 minute), follow-up 2 a minute later, `NO_RESPONSE` after `CUTOFF_AFTER_MIN` (1) more, so about 3 minutes in all. `REMINDER_COUNT` (2) sets how many follow-ups; the brief's text says one, so set `REMINDER_COUNT=1` for that. `HARD_DEADLINE_MIN` (5) from upload closes anything still open.
 - "Don't email me again": declined, nothing more sent, not even a thank-you.
 - Every creator email subject starts `[INV-xxx]`. The summary subject is `Creator outreach summary`.
 - Escalations go to the manager on that invitation's row. Each manager gets one summary with only their own creators' lines, sent as soon as all of those are dealt with (several creators can share a manager). The results Excel has a `By manager` sheet.

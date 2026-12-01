@@ -77,9 +77,15 @@ export default function RunView({ id }: { id: string }) {
         </nav>
 
         <div>
-          <div className="notice">
-            <strong>Live:</strong> these emails went to the creators&apos; real inboxes. Their replies are read from Gmail automatically (this page refreshes by itself), and anyone who stays silent gets one reminder, then is closed as no response.
-          </div>
+          {v.done < v.total ? (
+            <div className="notice running">
+              <strong>The test script is running.</strong> Offers are out and replies are being handled automatically. Each manager gets their summary in about 2 to 3 minutes. Creators who have not replied get up to {run.timers.reminders} follow-up{run.timers.reminders === 1 ? "" : "s"}, {Math.round(run.timers.reminderGapMs / 1000)} seconds apart, and are then marked no response. This page updates by itself.
+            </div>
+          ) : (
+            <div className="notice done">
+              <strong>All done.</strong> Every creator has been dealt with, and each manager has been emailed their own summary. Download the results below.
+            </div>
+          )}
 
           {run.warnings && run.warnings.length > 0 && (
             <div className="notice">

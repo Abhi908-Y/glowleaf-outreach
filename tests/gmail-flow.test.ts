@@ -38,7 +38,7 @@ describe("offer wording", () => {
 });
 
 describe("silent creators", () => {
-  it("get exactly one reminder, then NO_RESPONSE and nothing more", async () => {
+  it("get two follow-ups, then NO_RESPONSE and nothing more", async () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const { createRun, getView, sweepRun } = await import("@/lib/run");
     const { store } = await import("@/lib/store");
@@ -49,13 +49,13 @@ describe("silent creators", () => {
       await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms });
       for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
     };
-    await age(41 * 60_000);
-    await sweepRun(run.id);
-    await age(41 * 60_000);
-    await sweepRun(run.id);
+    for (let k = 0; k < 3; k++) {
+      await age(61_000); // one minute of silence per step: follow-up 1, follow-up 2, then closed
+      await sweepRun(run.id);
+    }
     const v = (await getView(run.id))!;
     expect(v.invites.map((i) => i.status)).toEqual(["CONFIRMED", "NO_RESPONSE", "NO_RESPONSE", "NO_RESPONSE"]);
-    expect(v.mails.filter((m) => m.direction === "out" && m.inviteId === "INV-002").map((m) => m.kind)).toEqual(["offer", "reminder"]);
+    expect(v.mails.filter((m) => m.direction === "out" && m.inviteId === "INV-002").map((m) => m.kind)).toEqual(["offer", "reminder", "reminder"]);
     expect(v.summary?.lines).toHaveLength(4);
   });
 });

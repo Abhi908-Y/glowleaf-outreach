@@ -39,7 +39,7 @@ export async function createRun(parsed: Parsed, opts: { fileName: string; name?:
   const invites: InviteState[] = parsed.invitations.map((v, i) => ({
     runId: id, order: i + 1, inviteId: v.inviteId, creator: creators.get(v.creatorId)!, campaign: v.campaign,
     deliverables: v.deliverables, postDeadline: v.postDeadline, managerEmail: v.managerEmail,
-    status: "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminderSent: false,
+    status: "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminders: 0,
     doNotContact: false, escalationReason: null, lastEvent: "Offer drafted", lastOutboundAt: now, updatedAt: now,
   }));
   await store().put(`run:${id}`, run);
@@ -60,7 +60,10 @@ export async function createRun(parsed: Parsed, opts: { fileName: string; name?:
       inv.escalationReason = `could not be emailed: ${r.error}`;
       inv.lastEvent = `Offer email failed (${r.error}) → ESCALATED`;
       failed.push(inv);
-    } else inv.lastEvent = r.status === "sent" ? "Offer emailed" : "Offer logged (test mode, not sent)";
+    } else {
+      inv.lastEvent = r.status === "sent" ? "Offer emailed" : "Offer logged (test mode, not sent)";
+      inv.lastOutboundAt = r.at; // the follow-up timer starts when the offer actually left
+    }
   });
   await Promise.all(invites.map(saveInvite));
   for (const inv of failed) {
@@ -136,18 +139,22 @@ export async function pollInbox() {
   for (const r of runs) if (!(await store().get(`summary:${r.id}`))) open.push(r);
   if (!open.length) return 0;
   const last = await store().get<{ at: number }>("gmail:lastpoll");
-  if (last && Date.now() - last.at < 8_000) return 0; // many dashboards polling at once still read Gmail only every few seconds
+  if (last && Date.now() - last.at < 4_000) return 0; // many dashboards polling at once still read Gmail only every few seconds
   await store().put("gmail:lastpoll", { at: Date.now() });
   let handled = 0;
   try {
     const since = Math.min(...open.map((r) => r.createdAt)) - 60_000;
     const msgs = (await fetchInbound(since)).filter((m) => !/mailer-daemon|postmaster/i.test(m.from) && m.text);
-    for (const m of msgs) {
-      const hit = await matchInbound(m);
-      if (!hit) continue;
-      await handleReply(hit.runId, hit.inviteId, m.text.slice(0, 4000), { via: "gmail", subject: m.subject, from: m.from, at: m.at });
-      handled++;
-    }
+    // Match all at once, then handle different invitations in parallel (replies to one invitation stay in order).
+    const hits = (await mapLimit(msgs, 8, async (m) => ({ m, hit: await matchInbound(m) }))).filter((x) => x.hit);
+    const byInvite = new Map<string, typeof hits>();
+    for (const x of hits) byInvite.set(`${x.hit!.runId}:${x.hit!.inviteId}`, [...(byInvite.get(`${x.hit!.runId}:${x.hit!.inviteId}`) ?? []), x]);
+    await mapLimit([...byInvite.values()], 8, async (list) => {
+      for (const { m, hit } of list.sort((a, b) => a.m.at - b.m.at)) {
+        await handleReply(hit!.runId, hit!.inviteId, m.text.slice(0, 4000), { via: "gmail", subject: m.subject, from: m.from, at: m.at });
+        handled++;
+      }
+    });
     await store().put("gmail:error", null);
   } catch (e) {
     await store().put("gmail:error", { message: e instanceof Error ? e.message : String(e), at: Date.now() });
@@ -170,6 +177,19 @@ export async function sweepRun(runId: string) {
 export async function refresh(runId: string) {
   await pollInbox();
   await sweepRun(runId);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Keeps one run moving on its own, so it finishes even if nobody has the page open: read replies, send follow-ups,
+// close the silent ones, send each manager's summary. Stops as soon as everyone is dealt with.
+export async function driveRun(runId: string, maxMs: number) {
+  const until = Date.now() + maxMs;
+  while (Date.now() < until) {
+    await refresh(runId);
+    if ((await loadInvites(runId)).every((i) => isFinal(i.status))) return;
+    await sleep(4_000);
+  }
 }
 
 // Every open run, for the scheduler.

@@ -14,9 +14,11 @@ export const cfg = {
   geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
   appUrl: () => process.env.APP_URL || "",
   timers: (): Timers => ({
-    reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 40) * min,
-    cutoffGapMs: num(process.env.CUTOFF_AFTER_MIN, 40) * min,
-    hardMs: num(process.env.HARD_DEADLINE_MIN, 110) * min,
+    // Fast by default: the whole campaign settles in about 3 minutes (follow-ups at 1 and 2 minutes, closed at 3).
+    reminders: num(process.env.REMINDER_COUNT, 2),
+    reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 1) * min,
+    cutoffGapMs: num(process.env.CUTOFF_AFTER_MIN, 1) * min,
+    hardMs: num(process.env.HARD_DEADLINE_MIN, 5) * min,
   }),
 };
 

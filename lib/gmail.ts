@@ -2,6 +2,7 @@
 // Google sign-in (OAuth) stores a refresh token; replies are found by polling the inbox.
 import { cfg } from "./config";
 import { store } from "./store";
+import { mapLimit } from "./util";
 
 const SCOPES = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -101,18 +102,17 @@ const htmlToText = (h: string) => h.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").
 export async function fetchInbound(sinceMs: number): Promise<Inbound[]> {
   const q = encodeURIComponent(`in:inbox -from:me after:${Math.floor(sinceMs / 1000)}`);
   const list = await api<{ messages?: { id: string }[] }>(`/messages?q=${q}&maxResults=100`);
-  const out: Inbound[] = [];
-  for (const { id } of list.messages ?? []) {
-    if (!(await store().claim(`gmail:seen:${id}`))) continue;
+  const fresh: string[] = [];
+  for (const { id } of list.messages ?? []) if (await store().claim(`gmail:seen:${id}`)) fresh.push(id);
+  return mapLimit(fresh, 8, async (id): Promise<Inbound> => {
     const m = await api<{ threadId: string; internalDate?: string; payload: Part & { headers: { name: string; value: string }[] } }>(`/messages/${id}?format=full`);
     const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? "";
     const from = h("from");
     const text = (bodyText(m.payload, "text/plain") || htmlToText(bodyText(m.payload, "text/html")) || decode(m.payload.body?.data)).trim();
-    out.push({
+    return {
       id, threadId: m.threadId, subject: h("subject"), text,
       from: (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase(),
       at: Number(m.internalDate) || Date.now(),
-    });
-  }
-  return out;
+    };
+  });
 }

@@ -94,7 +94,7 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
   return no("polite_no", "DECLINED", "Still unclear after clarification, treated as a no");
 }
 
-// Timer-driven decisions: the one reminder, the cut-off, and the 2-hour hard stop.
+// Timer-driven decisions: the follow-ups, the cut-off, and the hard stop.
 export function decideSweep(inv: InviteState, now: number, createdAt: number, t: Timers): Decision | null {
   if (isFinal(inv.status)) return null;
   const closeNoResponse = (why: string): Decision => ({
@@ -103,13 +103,13 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
     event: why,
   });
   if (now >= createdAt + t.hardMs) return closeNoResponse("Deadline reached with no answer → NO_RESPONSE");
-  if (!inv.reminderSent && now >= inv.lastOutboundAt + t.reminderGapMs) {
-    return { patch: { reminderSent: true }, actions: [{ type: "mail", kind: "reminder" }], event: "No reply → one reminder sent" };
+  const more = inv.reminders < t.reminders;
+  if (now < inv.lastOutboundAt + (more ? t.reminderGapMs : t.cutoffGapMs)) return null;
+  if (more) {
+    const n = inv.reminders + 1;
+    return { patch: { reminders: n }, actions: [{ type: "mail", kind: "reminder" }], event: `No reply → follow-up ${n} of ${t.reminders} sent` };
   }
-  if (inv.reminderSent && now >= inv.lastOutboundAt + t.cutoffGapMs) {
-    return closeNoResponse("Still no reply after the reminder → NO_RESPONSE");
-  }
-  return null;
+  return closeNoResponse("Still no reply after the follow-ups → NO_RESPONSE");
 }
 
 export const summaryLine = (inv: Pick<InviteState, "inviteId" | "status" | "agreedFee">) =>

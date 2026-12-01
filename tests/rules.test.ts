@@ -7,7 +7,7 @@ const inv = (o: Partial<InviteState> = {}): InviteState => ({
   runId: "r", order: 1, inviteId: "INV-001",
   creator: { id: "C001", name: "Riya", email: "r@x.com", niche: "Skincare", standardFee: 10000, maxFee: 14000 },
   campaign: "Glow", deliverables: "1 Reel", postDeadline: "2026-12-15", managerEmail: "m@x.com",
-  status: "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminderSent: false,
+  status: "OFFERED", agreedFee: null, counterSent: false, clarifySent: false, reminders: 0,
   doNotContact: false, escalationReason: null, lastEvent: "", lastOutboundAt: 0, updatedAt: 0, ...o,
 });
 const cls = (o: Partial<Classification>): Classification => ({
@@ -67,13 +67,22 @@ describe("other rules", () => {
 });
 
 describe("timers", () => {
-  const t = { reminderGapMs: 100, cutoffGapMs: 100, hardMs: 1000 };
-  it("one reminder, then no response", () => {
+  const t = { reminders: 2, reminderGapMs: 100, cutoffGapMs: 100, hardMs: 1000 };
+  it("two follow-ups, then no response", () => {
     expect(decideSweep(inv(), 50, 0, t)).toBeNull();
-    const r = decideSweep(inv(), 150, 0, t)!;
-    expect(r.patch).toEqual({ reminderSent: true });
-    expect(decideSweep(inv({ reminderSent: true, lastOutboundAt: 150 }), 200, 0, t)).toBeNull();
-    expect(decideSweep(inv({ reminderSent: true, lastOutboundAt: 150 }), 260, 0, t)!.patch.status).toBe("NO_RESPONSE");
+    expect(decideSweep(inv(), 150, 0, t)!.patch).toEqual({ reminders: 1 });
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 150 }), 200, 0, t)).toBeNull();
+    const second = decideSweep(inv({ reminders: 1, lastOutboundAt: 150 }), 260, 0, t)!;
+    expect(second.patch).toEqual({ reminders: 2 });
+    expect(second.actions).toEqual([{ type: "mail", kind: "reminder" }]);
+    expect(decideSweep(inv({ reminders: 2, lastOutboundAt: 260 }), 300, 0, t)).toBeNull();
+    const closed = decideSweep(inv({ reminders: 2, lastOutboundAt: 260 }), 370, 0, t)!;
+    expect(closed.patch.status).toBe("NO_RESPONSE");
+    expect(closed.actions).toEqual([]); // nothing is sent when we give up
+  });
+  it("one follow-up when configured that way", () => {
+    const one = { ...t, reminders: 1 };
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 150 }), 260, 0, one)!.patch.status).toBe("NO_RESPONSE");
   });
   it("hard deadline closes everything open", () => {
     expect(decideSweep(inv(), 1001, 0, t)!.patch.status).toBe("NO_RESPONSE");

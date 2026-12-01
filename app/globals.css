@@ -176,6 +176,8 @@ h2 { font-size: 21px; margin: 0 0 12px; font-weight: 800; letter-spacing: -.01em
 .notice { background: #fff4de; border: 1px dashed #e8c987; color: #6b4a06; border-radius: 18px; padding: 14px 18px; margin-bottom: 20px; }
 .notice.demo { background: var(--blue-bg); border-color: #b9c2f2; color: #263a9c; }
 .notice strong { display: block; margin-bottom: 2px; }
+.notice.running { background: var(--blue-bg); border-color: #b9c2f2; color: #263a9c; }
+.notice.done { background: var(--green-bg); border-color: #a9dcbf; color: #14573a; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
 input[type=file] { font: inherit; max-width: 100%; }
