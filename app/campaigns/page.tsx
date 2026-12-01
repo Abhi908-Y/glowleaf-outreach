@@ -39,7 +39,7 @@ export default async function Campaigns() {
                 <span><b>{confirmed}</b> onboarded</span>
                 <span><b>{inr(committed)}</b> committed</span>
                 <span><b>{noResponse}</b> no reply</span>
-                <span><b>{escalated}</b> escalated</span>
+                <span><b>{escalated}</b> need review</span>
               </div>
               <span className={`cprog ${done === run.total ? "done" : ""}`}>{done === run.total ? "Complete" : `${done}/${run.total} dealt with`}</span>
               <span className="cgo">Open lifecycle →</span>

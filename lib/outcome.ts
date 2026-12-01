@@ -1,6 +1,6 @@
 // The result workbook: Summary (one row per invitation), Outbox (every email), Escalations.
 import ExcelJS from "exceljs";
-import { lifecycle, OUTCOME_LABEL, outcomeOf, type Outcome } from "./lifecycle";
+import { lifecycle, OUTCOME_LABEL, outcomeOf, statusLabel, type Outcome } from "./lifecycle";
 import { summaryLine } from "./rules";
 import type { getView } from "./run";
 
@@ -11,10 +11,10 @@ export async function outcomeWorkbook(v: View): Promise<Buffer> {
   const iso = (t: number) => new Date(t).toISOString();
 
   const sum = wb.addWorksheet("Summary");
-  sum.addRow(["invite_id", "status", "fee", "creator_id", "creator", "email", "note", "line"]);
+  sum.addRow(["invite_id", "status", "fee", "creator_id", "creator", "email", "note", "line", "status_label"]);
   for (const i of v.invites) {
     const fee = i.status === "CONFIRMED" && i.agreedFee !== null ? i.agreedFee : "-";
-    sum.addRow([i.inviteId, i.status, fee, i.creator.id, i.creator.name, i.creator.email, i.lastEvent, summaryLine(i)]);
+    sum.addRow([i.inviteId, i.status, fee, i.creator.id, i.creator.name, i.creator.email, i.lastEvent, summaryLine(i), statusLabel(i)]);
   }
 
   // Totals: the numbers a manager asks for first

@@ -1,16 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lifecycle, OUTCOME_LABEL, type Outcome } from "@/lib/lifecycle";
-import type { InviteState, MailRecord, Run, Status } from "@/lib/types";
+import { lifecycle, OUTCOME_LABEL, STATUS_LABEL, statusKey, statusLabel, type Outcome, type StatusKey } from "@/lib/lifecycle";
+import type { InviteState, MailRecord, Run } from "@/lib/types";
 
 interface View { run: Run; invites: InviteState[]; mails: MailRecord[]; summary: { lines: string[]; to: string[]; mailStatus?: string } | null; done: number; total: number }
 type Tab = "overview" | "sent" | "replies" | "deals" | "summary";
 
-const STATUSES: Status[] = ["CONFIRMED", "DECLINED", "NO_RESPONSE", "ESCALATED", "OFFERED"];
+const KEYS: StatusKey[] = ["CONFIRMED", "COUNTER", "OFFERED", "ESCALATED", "DECLINED", "NO_RESPONSE"];
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const label = (s: string) => (s === "ESCALATED" ? "UNDER REVIEW" : s.replace("_", " "));
 
 export default function RunView({ id }: { id: string }) {
   const [v, setV] = useState<View | null>(null);
@@ -42,7 +41,7 @@ export default function RunView({ id }: { id: string }) {
   const sent = mails.filter((m) => m.direction === "out" && m.kind !== "escalation" && m.kind !== "summary" && m.kind !== "validation");
   const replies = mails.filter((m) => m.direction === "in");
   const toManager = mails.filter((m) => m.kind === "escalation" || m.kind === "summary");
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, invites.filter((i) => i.status === s).length]));
+  const counts = Object.fromEntries(KEYS.map((k) => [k, invites.filter((i) => statusKey(i) === k).length])) as Record<StatusKey, number>;
   const campaigns = [...new Set(invites.map((i) => i.campaign))].join(", ");
   const byId = new Map(invites.map((i) => [i.inviteId, i]));
 
@@ -94,8 +93,8 @@ export default function RunView({ id }: { id: string }) {
             <>
               <div className="stats">
                 <div className="stat"><b>{v.done}/{v.total}</b><span className="muted small">dealt with</span></div>
-                {STATUSES.filter((s) => counts[s]).map((s) => (
-                  <div className="stat" key={s}><b>{counts[s]}</b><span className={`badge ${s}`}>{label(s)}</span></div>
+                {KEYS.filter((k) => counts[k]).map((k) => (
+                  <div className="stat" key={k}><b>{counts[k]}</b><span className={`badge ${k}`}>{STATUS_LABEL[k]}</span></div>
                 ))}
               </div>
               <div className="bar" style={{ marginBottom: 20 }}><i style={{ width: `${(v.done / Math.max(v.total, 1)) * 100}%` }} /></div>
@@ -109,13 +108,13 @@ export default function RunView({ id }: { id: string }) {
                     <span>{i.creator.name}<br /><span className="muted small">{i.creator.email}</span></span>
                     <span className="small">{inr(i.creator.standardFee)} <span className="muted">(max {inr(i.creator.maxFee)})</span></span>
                     <span>
-                      <span className={`badge ${i.status}`}>{label(i.status)}</span>
+                      <span className={`badge ${statusKey(i)}`}>{statusLabel(i)}</span>
                       {i.status === "CONFIRMED" && i.agreedFee !== null && <b> {inr(i.agreedFee)}</b>}
                     </span>
                     <span className="muted small">{i.lastEvent}</span>
                   </summary>
                   <div className="thread">
-                    {i.escalationReason && <div className="msg mgr"><div className="meta">Needs the manager</div>{i.escalationReason}</div>}
+                    {i.escalationReason && <div className="msg mgr"><div className="meta">Needs team review</div>{i.escalationReason}</div>}
                     {mails.filter((m) => m.inviteId === i.inviteId).map((m, k) => (
                       <div key={k} className={`msg ${m.kind === "escalation" ? "mgr" : m.direction}`}>
                         <div className="meta">
@@ -166,7 +165,7 @@ export default function RunView({ id }: { id: string }) {
                     <summary>
                       <span className="muted small">{time(m.at)}</span>
                       <span><b>{inv?.creator.name ?? m.from}</b> <span className="muted small">{m.inviteId}</span></span>
-                      {inv && <span className={`badge ${inv.status}`}>{label(inv.status)}</span>}
+                      {inv && <span className={`badge ${statusKey(inv)}`}>{statusLabel(inv)}</span>}
                     </summary>
                     <div className="body">
                       {m.body}
@@ -185,10 +184,10 @@ export default function RunView({ id }: { id: string }) {
                 {inr(invites.reduce((s, i) => s + (i.status === "CONFIRMED" ? i.agreedFee ?? 0 : 0), 0))} committed across {counts.CONFIRMED} confirmed creator{counts.CONFIRMED === 1 ? "" : "s"}.
               </p>
               <div className="board">
-                {(["CONFIRMED", "ESCALATED", "OFFERED", "DECLINED", "NO_RESPONSE"] as Status[]).map((s) => (
+                {KEYS.map((s) => (
                   <div className="col" key={s}>
-                    <h3><span className={`badge ${s}`}>{s === "OFFERED" ? "WAITING" : label(s)}</span><span className="muted">{counts[s]}</span></h3>
-                    {invites.filter((i) => i.status === s).map((i) => (
+                    <h3><span className={`badge ${s}`}>{STATUS_LABEL[s]}</span><span className="muted">{counts[s]}</span></h3>
+                    {invites.filter((i) => statusKey(i) === s).map((i) => (
                       <div className="deal" key={i.inviteId}>
                         <b>{i.creator.name}</b> <span className="muted small">{i.inviteId}</span>
                         {s === "CONFIRMED" && i.agreedFee !== null && <div>{inr(i.agreedFee)}</div>}

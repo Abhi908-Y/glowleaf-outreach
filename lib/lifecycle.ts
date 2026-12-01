@@ -5,17 +5,31 @@ export type Outcome =
   | "standard" | "negotiated" | "counter_accepted" | "counter_settled"
   | "declined_after_counter" | "declined" | "opt_out" | "escalated" | "no_response" | "waiting";
 
+// What the team sees for each invitation. The stored status codes (and the summary email lines) stay CONFIRMED / DECLINED / ...
+export type StatusKey = "CONFIRMED" | "COUNTER" | "OFFERED" | "ESCALATED" | "DECLINED" | "NO_RESPONSE";
+export const STATUS_LABEL: Record<StatusKey, string> = {
+  CONFIRMED: "Confirmed",
+  COUNTER: "Counter offer sent",
+  OFFERED: "Awaiting reply",
+  ESCALATED: "Needs team review",
+  DECLINED: "Denied",
+  NO_RESPONSE: "No response",
+};
+export const statusKey = (i: Pick<InviteState, "status" | "counterSent">): StatusKey =>
+  i.status === "OFFERED" && i.counterSent ? "COUNTER" : i.status;
+export const statusLabel = (i: Pick<InviteState, "status" | "counterSent">) => STATUS_LABEL[statusKey(i)];
+
 export const OUTCOME_LABEL: Record<Outcome, string> = {
   standard: "Accepted the standard fee",
   negotiated: "Asked for a different fee within range, agreed",
   counter_accepted: "Asked for more, accepted our counter at the maximum",
   counter_settled: "Asked for more, settled below the maximum after our counter",
-  declined_after_counter: "Asked for more than the maximum, politely declined",
-  declined: "Declined or unclear",
+  declined_after_counter: "Asked for more than the maximum, did not accept our counter offer: denied",
+  declined: "Denied (said no, or stayed unclear after one question)",
   opt_out: "Asked not to be emailed again",
-  escalated: "Under review: asked for something other than money (exclusivity, ad reuse, other terms)",
+  escalated: "Needs team review: asked for something other than money (exclusivity, ad reuse, other terms)",
   no_response: "No reply after the reconnecting email",
-  waiting: "Still waiting",
+  waiting: "Awaiting a reply (includes counter offers sent)",
 };
 
 export function outcomeOf(i: InviteState): Outcome {

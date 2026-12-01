@@ -56,7 +56,7 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
     return {
       patch: { status: "ESCALATED", escalationReason: reason },
       actions: [{ type: "escalate", reason }, { type: "mail", kind: "holding" }],
-      event: `Needs the manager's call (${reason}) → ESCALATED`,
+      event: `Needs team review (${reason}) → ESCALATED`,
     };
   }
 

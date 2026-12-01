@@ -195,6 +195,7 @@ code, pre.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mon
 .badge.NO_RESPONSE { color: var(--grey); background: var(--grey-bg); }
 .badge.ESCALATED { color: var(--amber); background: var(--amber-bg); }
 .badge.OFFERED { color: var(--blue); background: var(--blue-bg); }
+.badge.COUNTER { color: #6a2fc0; background: #efe6fb; }
 .badge.mode { color: var(--brand); background: var(--brand-soft); }
 .badge.mode.demo { color: var(--blue); background: var(--blue-bg); }
 
