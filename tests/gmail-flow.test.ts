@@ -1,0 +1,152 @@
+import ExcelJS from "exceljs";
+import { beforeAll, describe, expect, it } from "vitest";
+
+beforeAll(() => {
+  delete process.env.GEMINI_API_KEY; // keyword fallback
+  delete process.env.DATABASE_URL; // in-memory store
+});
+
+async function xlsx(sheets: Record<string, (string | number)[][]>): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  for (const [name, rows] of Object.entries(sheets)) wb.addWorksheet(name).addRows(rows);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+const CH = ["creator_id", "name", "email", "niche", "standard_fee", "max_fee"];
+const IH = ["invite_id", "creator_id", "campaign", "deliverables", "post_deadline", "manager_email"];
+const roster = (replies: string[][]) =>
+  xlsx({
+    Creators: [CH, ...[1, 2, 3, 4].map((n) => [`C${n}`, `Creator ${n}`, `c${n}@example.com`, "Skincare", 10000, 14000])],
+    Invitations: [IH, ...[1, 2, 3, 4].map((n) => [`INV-00${n}`, `C${n}`, "Glow Serum Launch", "1 Reel and 2 Stories", "2026-12-15", "manager@example.com"])],
+    Replies: [["invite_id", "reply_text"], ...replies],
+  });
+
+describe("offer wording", () => {
+  it("is generic, shows only the standard fee and does not invite a counter-offer", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, getView } = await import("@/lib/run");
+    const run = await createRun(await parseWorkbook(await roster([])), { fileName: "x" });
+    const v = (await getView(run.id))!;
+    for (const m of v.mails.filter((x) => x.kind === "offer")) {
+      const inv = v.invites.find((i) => i.inviteId === m.inviteId)!;
+      expect(m.body).toContain("would love to work together");
+      expect(m.body).toContain("please reply to this email");
+      expect(m.body).not.toMatch(/different fee|just reply "Yes"/i);
+      expect(m.body).toContain(`₹${inv.creator.standardFee.toLocaleString("en-IN")}`);
+      expect(m.body).not.toContain(`₹${inv.creator.maxFee.toLocaleString("en-IN")}`);
+    }
+  });
+});
+
+describe("silent creators", () => {
+  it("get exactly one reminder, then NO_RESPONSE and nothing more", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, getView, sweepRun } = await import("@/lib/run");
+    const { store } = await import("@/lib/store");
+    const run = await createRun(await parseWorkbook(await roster([["INV-001", "Yes, happy to do it"]])), { fileName: "x" });
+    // age the run by editing its stored times, as if the clock had moved
+    const age = async (ms: number) => {
+      const r = (await store().get<typeof run>(`run:${run.id}`))!;
+      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms });
+      for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
+    };
+    await age(41 * 60_000);
+    await sweepRun(run.id);
+    await age(41 * 60_000);
+    await sweepRun(run.id);
+    const v = (await getView(run.id))!;
+    expect(v.invites.map((i) => i.status)).toEqual(["CONFIRMED", "NO_RESPONSE", "NO_RESPONSE", "NO_RESPONSE"]);
+    expect(v.mails.filter((m) => m.direction === "out" && m.inviteId === "INV-002").map((m) => m.kind)).toEqual(["offer", "reminder"]);
+    expect(v.summary?.lines).toHaveLength(4);
+  });
+});
+
+describe("results workbook", () => {
+  it("lists onboarded creators with what they are paid, and the totals", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, getView } = await import("@/lib/run");
+    const { outcomeWorkbook } = await import("@/lib/outcome");
+    const replies = [["INV-001", "Yes please"], ["INV-002", "I'd do it for ₹13,000"], ["INV-003", "Not interested"], ["INV-004", "Can we do exclusivity?"]];
+    const run = await createRun(await parseWorkbook(await roster(replies)), { fileName: "x" });
+    const v = (await getView(run.id))!;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await outcomeWorkbook(v)) as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Totals", "Onboarded creators", "Outbox", "Escalations"]);
+    expect(wb.getWorksheet("Onboarded creators")!.rowCount - 1).toBe(2);
+    let found = false;
+    wb.getWorksheet("Totals")!.eachRow((r) => { if (String(r.getCell(1).value).startsWith("Total agreed fees")) { found = true; expect(Number(r.getCell(2).value)).toBe(23000); } });
+    expect(found).toBe(true);
+  });
+});
+
+describe("saved campaigns", () => {
+  it("each sheet becomes a numbered, named campaign, newest first", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, listCampaigns } = await import("@/lib/run");
+    const a = await createRun(await parseWorkbook(await roster([["INV-001", "Yes"]])), { fileName: "a.xlsx", name: "  Winter Glow  " });
+    const b = await createRun(await parseWorkbook(await roster([])), { fileName: "b.xlsx" }); // no name: falls back to the sheet's campaign
+    expect(a.name).toBe("Winter Glow");
+    expect(b.name).toBe("Glow Serum Launch");
+    expect(b.number).toBe(a.number + 1);
+    const list = await listCampaigns();
+    const ia = list.findIndex((x) => x.run.id === a.id);
+    const ib = list.findIndex((x) => x.run.id === b.id);
+    expect(ib).toBeLessThan(ia);
+    expect(list[ia].done).toBe(1);
+    expect(list[ib].done).toBe(0);
+  });
+});
+
+describe("Gmail", () => {
+  // A fake Google: records the mail we send and serves one creator reply from the inbox.
+  it("sends offers through Gmail and turns a creator's reply into a confirmed deal", async () => {
+    process.env.MAIL_MODE = "live";
+    process.env.GOOGLE_CLIENT_ID = "id";
+    process.env.GOOGLE_CLIENT_SECRET = "secret";
+    const realFetch = globalThis.fetch;
+    const sent: { to: string; subject: string }[] = [];
+    let reply: { threadId: string } | null = null;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+      if (u.includes("oauth2.googleapis.com/token")) return json({ access_token: "tok", expires_in: 3600 });
+      if (u.endsWith("/messages/send")) {
+        const raw = Buffer.from(JSON.parse(String(init?.body)).raw, "base64url").toString();
+        const header = (n: string) => raw.match(new RegExp(`^${n}: (.*)$`, "mi"))?.[1] ?? "";
+        const subj = header("Subject"); // non-ASCII subjects (the rupee sign) travel as one encoded word, as a mail client would show them
+        const enc = subj.match(/^=\?UTF-8\?B\?(.*)\?=$/);
+        sent.push({ to: header("To"), subject: enc ? Buffer.from(enc[1], "base64").toString() : subj });
+        return json({ id: `m${sent.length}`, threadId: `t${sent.length}` });
+      }
+      if (u.includes("/messages?q=")) return json(reply ? { messages: [{ id: "in1" }] } : {});
+      if (u.includes("/messages/in1")) {
+        const text = "Yes, count me in!";
+        return json({
+          threadId: reply!.threadId, internalDate: String(Date.now()),
+          payload: { mimeType: "text/plain", headers: [{ name: "From", value: "Creator 1 <c1@example.com>" }, { name: "Subject", value: "Re: [INV-001] Collab" }], body: { data: Buffer.from(text).toString("base64url") } },
+        });
+      }
+      throw new Error("unexpected fetch " + u);
+    }) as typeof fetch;
+    try {
+      const { store } = await import("@/lib/store");
+      await store().put("gmail:account", { email: "brand@gmail.com", refreshToken: "r", connectedAt: Date.now() });
+      const { parseWorkbook } = await import("@/lib/parse");
+      const { createRun, getView, pollInbox } = await import("@/lib/run");
+      const run = await createRun(await parseWorkbook(await roster([])), { fileName: "x" });
+      expect(sent.map((m) => m.to).sort()).toEqual(["c1@example.com", "c2@example.com", "c3@example.com", "c4@example.com"]);
+      expect(sent.every((m) => /^\[INV-00\d\]/.test(m.subject))).toBe(true);
+      expect((await getView(run.id))!.invites.every((i) => i.status === "OFFERED")).toBe(true);
+
+      reply = { threadId: "t1" }; // the reply lands in the thread of the first offer
+      await pollInbox();
+      const inv = (await getView(run.id))!.invites[0];
+      expect(inv.status).toBe("CONFIRMED");
+      expect(inv.agreedFee).toBe(10000);
+      expect(sent.at(-1)!.to).toBe("c1@example.com"); // the confirmation went back
+      expect(sent.at(-1)!.subject).toMatch(/^\[INV-001\]/);
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env.MAIL_MODE = "simulate";
+    }
+  });
+});

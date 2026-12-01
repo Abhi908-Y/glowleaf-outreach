@@ -1,0 +1,12 @@
+model: gemini-3.8-flash  time: 680s
+invitations: 100  summary sent: true  mismatches: 4  fees above maximum: 0
+offers using the plain template opener (Gemini fell back): 0/100
+sample Gemini openers:
+  - Hi Uday, the whole team at Glowleaf has been following your journey and we are genuinely obsessed with your incredible makeup looks and radiant content. We would love to collaborate with you on our Glow Serum Launch campaign to celebrate your amazing artistry.
+  - Hi Bhavna, the entire team at Glowleaf adores your lifestyle content and the wonderfully radiant energy you bring to everything you share. We would be thrilled to collaborate with you on our Glow Serum Launch campaign.
+  - Hi Kabir, everyone here at Glowleaf absolutely loves your haircare content and the wonderful energy you bring to your platform. We would be thrilled to collaborate with you on our Glow Serum Launch campaign.
+mismatches:
+INV-002 [unclear_unclear] expected DECLINED - | got ESCALATED - | Reply after close: logged, no action
+INV-019 [unclear_counter] expected CONFIRMED 30000 | got ESCALATED - | Reply after close: logged, no action
+INV-046 [unclear_unclear] expected DECLINED - | got ESCALATED - | Reply after close: logged, no action
+INV-085 [unclear_counter] expected CONFIRMED 12000 | got ESCALATED - | Reply after close: logged, no action
