@@ -4,7 +4,7 @@ import { validationMail } from "@/lib/emails";
 import { gmailAccount } from "@/lib/gmail";
 import { sendMails } from "@/lib/mail";
 import { parseWorkbook } from "@/lib/parse";
-import { createRun, driveRun, getView } from "@/lib/run";
+import { createRun, driveChain, getView } from "@/lib/run";
 
 export const runtime = "nodejs";
 export const maxDuration = 300; // the run keeps itself moving for a few minutes after the response
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
 
   const name = typeof form.get("name") === "string" ? (form.get("name") as string) : "";
   const run = await createRun(parsed, { fileName, name, warnings: parsed.warnings });
-  after(() => driveRun(run.id, 230_000)); // replies, follow-ups and summaries, with no page open
+  after(() => driveChain(run.id, cfg.appUrl() || new URL(req.url).origin)); // replies, follow-up and summaries, with no page open
   const view = await getView(run.id);
   return NextResponse.json({
     ok: true,

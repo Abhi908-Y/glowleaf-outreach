@@ -83,6 +83,7 @@ export async function handleReply(
   const run = await loadRun(runId);
   const inv = run && (await store().get<InviteState>(invKey(runId, inviteId)));
   if (!run || !inv) return null;
+  if (!run.firstReplyAt) { run.firstReplyAt = Date.now(); await store().put(`run:${runId}`, run); } // the silence countdown starts here
   await logMail({
     runId, at: meta.at ?? Date.now(), direction: "in", inviteId, to: "Glowleaf", from: meta.from || inv.creator.email,
     subject: meta.subject || `Re: [${inviteId}]`, body: text, kind: "reply", status: "received",
@@ -167,7 +168,7 @@ export async function sweepRun(runId: string) {
   if (!run || (await store().get<Summary>(`summary:${runId}`))) return;
   const now = Date.now();
   for (const inv of await loadInvites(runId)) {
-    const d = decideSweep(inv, now, run.createdAt, run.timers);
+    const d = decideSweep(inv, now, run.createdAt, run.timers, run.firstReplyAt);
     if (d) await apply(run, inv, d, "");
   }
   await maybeFinalize(run);
@@ -190,6 +191,21 @@ export async function driveRun(runId: string, maxMs: number) {
     if ((await loadInvites(runId)).every((i) => isFinal(i.status))) return;
     await sleep(4_000);
   }
+}
+
+// Runs the loop for a few minutes, then hands over to a fresh function until the run is finished, so replies that
+// arrive late are still read within seconds. The 5-minute scheduler and open dashboards are backups.
+export async function driveChain(runId: string, origin: string) {
+  await driveRun(runId, 240_000);
+  if ((await loadInvites(runId)).every((i) => isFinal(i.status))) return;
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return;
+  await fetch(`${origin}/api/drive`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+    body: JSON.stringify({ runId }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => {});
 }
 
 // Every open run, for the scheduler.

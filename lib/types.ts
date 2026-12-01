@@ -32,6 +32,7 @@ export interface Timers {
   reminderGapMs: number; // silence before each follow-up
   cutoffGapMs: number; // silence after the last follow-up before NO_RESPONSE
   hardMs: number; // from upload: anything still open is closed as NO_RESPONSE
+  noReplyGraceMs: number; // if nobody has replied at all, how long after upload before the follow-up goes out
 }
 
 export interface Run {
@@ -40,6 +41,7 @@ export interface Run {
   name: string;
   warnings?: { code: string; message: string; sheet?: string; row?: number }[];
   createdAt: number;
+  firstReplyAt?: number; // when the first reply arrived: silence is counted from here, not from the upload
   mode: "live" | "simulate";
   fileName: string;
   total: number;

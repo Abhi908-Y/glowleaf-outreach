@@ -79,7 +79,15 @@ export default function RunView({ id }: { id: string }) {
         <div>
           {v.done < v.total ? (
             <div className="notice running">
-              <strong>The test script is running.</strong> Offers are out and replies are being handled automatically. Each manager gets their summary in about 2 to 3 minutes. Creators who have not replied get up to {run.timers.reminders} follow-up{run.timers.reminders === 1 ? "" : "s"}, {Math.round(run.timers.reminderGapMs / 1000)} seconds apart, and are then marked no response. This page updates by itself.
+              {run.firstReplyAt ? (
+                <>
+                  <strong>The test script is running.</strong> Replies are being handled automatically. Each manager gets their summary in about 2 to 3 minutes after the first replies. Creators who have not replied get one follow-up a minute after the first replies, and are then marked no response. This page updates by itself.
+                </>
+              ) : (
+                <>
+                  <strong>Offers are out. Waiting for the first replies.</strong> As soon as replies start arriving, creators who have not replied get one follow-up a minute later, and each manager gets their summary about 2 to 3 minutes after that. If nobody replies at all within {Math.round(run.timers.noReplyGraceMs / 60000)} minutes, the follow-up goes out anyway. This page updates by itself.
+                </>
+              )}
             </div>
           ) : (
             <div className="notice done">

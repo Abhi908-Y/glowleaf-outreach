@@ -38,7 +38,7 @@ describe("offer wording", () => {
 });
 
 describe("silent creators", () => {
-  it("get two follow-ups, then NO_RESPONSE and nothing more", async () => {
+  it("get one follow-up after the first reply, then NO_RESPONSE and nothing more", async () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const { createRun, getView, sweepRun } = await import("@/lib/run");
     const { store } = await import("@/lib/store");
@@ -46,16 +46,16 @@ describe("silent creators", () => {
     // age the run by editing its stored times, as if the clock had moved
     const age = async (ms: number) => {
       const r = (await store().get<typeof run>(`run:${run.id}`))!;
-      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms });
+      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms, firstReplyAt: (r.firstReplyAt ?? 0) - ms });
       for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
     };
-    for (let k = 0; k < 3; k++) {
-      await age(61_000); // one minute of silence per step: follow-up 1, follow-up 2, then closed
+    for (let k = 0; k < 2; k++) {
+      await age(61_000); // one minute of silence per step: the follow-up, then closed
       await sweepRun(run.id);
     }
     const v = (await getView(run.id))!;
     expect(v.invites.map((i) => i.status)).toEqual(["CONFIRMED", "NO_RESPONSE", "NO_RESPONSE", "NO_RESPONSE"]);
-    expect(v.mails.filter((m) => m.direction === "out" && m.inviteId === "INV-002").map((m) => m.kind)).toEqual(["offer", "reminder", "reminder"]);
+    expect(v.mails.filter((m) => m.direction === "out" && m.inviteId === "INV-002").map((m) => m.kind)).toEqual(["offer", "reminder"]);
     expect(v.summary?.lines).toHaveLength(4);
   });
 });
@@ -181,5 +181,39 @@ describe("one summary per manager", () => {
     const v = (await getView(run.id))!;
     expect(v.summary?.lines).toHaveLength(5); // the whole sheet is recorded once everyone is done
     expect(v.managerSummaries).toHaveLength(3);
+  });
+});
+
+describe("late replies", () => {
+  it("nobody is chased while the replies have not started; the follow-up comes a minute after the first one", async () => {
+    const { parseWorkbook } = await import("@/lib/parse");
+    const { createRun, getView, handleReply, sweepRun } = await import("@/lib/run");
+    const { store } = await import("@/lib/store");
+    const run = await createRun(await parseWorkbook(await roster([])), { fileName: "late.xlsx" });
+    const age = async (ms: number) => {
+      const r = (await store().get<typeof run>(`run:${run.id}`))!;
+      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms, ...(r.firstReplyAt ? { firstReplyAt: r.firstReplyAt - ms } : {}) });
+      for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
+    };
+    const kinds = async (id: string) => (await getView(run.id))!.mails.filter((m) => m.direction === "out" && m.inviteId === id).map((m) => m.kind);
+
+    await age(10 * 60_000); // ten quiet minutes after the offers: the other side is simply late
+    await sweepRun(run.id);
+    expect(await kinds("INV-002")).toEqual(["offer"]);
+
+    await handleReply(run.id, "INV-001", "Yes, happy to do it", { via: "t" }); // the first reply starts the countdown
+    await sweepRun(run.id);
+    expect(await kinds("INV-002")).toEqual(["offer"]); // not yet: a minute has not passed since it
+
+    await age(61_000);
+    await sweepRun(run.id);
+    expect(await kinds("INV-002")).toEqual(["offer", "reminder"]);
+    expect(await kinds("INV-001")).toEqual(["offer", "confirm"]); // the one who replied is not chased
+
+    await age(61_000);
+    await sweepRun(run.id);
+    const v = (await getView(run.id))!;
+    expect(v.invites.map((i) => i.status)).toEqual(["CONFIRMED", "NO_RESPONSE", "NO_RESPONSE", "NO_RESPONSE"]);
+    expect(await kinds("INV-002")).toEqual(["offer", "reminder"]); // exactly one follow-up
   });
 });
