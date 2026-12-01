@@ -67,36 +67,30 @@ describe("other rules", () => {
 });
 
 describe("timers", () => {
-  // gap 100 between follow-up and cut-off; 1000 grace if nobody replies at all; 5000 hard stop
-  const t = { reminders: 1, reminderGapMs: 100, cutoffGapMs: 100, noReplyGraceMs: 1000, hardMs: 5000 };
-  it("counts silence from the first reply, not from the upload", () => {
-    // offers left at 0; the first reply only arrives at 2000. Nobody is chased before that.
-    expect(decideSweep(inv(), 1500, 0, t, 2000)).toBeNull();
-    expect(decideSweep(inv(), 2050, 0, t, 2000)).toBeNull();
-    const r = decideSweep(inv(), 2100, 0, t, 2000)!;
+  // window of 5000 from upload; follow-up after 2500 of silence; the hard stop closes whatever is still open
+  const t = { reminders: 1, reminderGapMs: 2500, cutoffGapMs: 2500, hardMs: 5000 };
+  it("one follow-up halfway through the window", () => {
+    expect(decideSweep(inv(), 2000, 0, t)).toBeNull();
+    const r = decideSweep(inv(), 2500, 0, t)!;
     expect(r.patch).toEqual({ reminders: 1 });
     expect(r.actions).toEqual([{ type: "mail", kind: "reminder" }]);
   });
-  it("one follow-up, then no response, and nothing is sent when we give up", () => {
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 2100 }), 2150, 0, t, 2000)).toBeNull();
-    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 2100 }), 2200, 0, t, 2000)!;
+  it("after the follow-up, silence closes as no response and nothing is sent", () => {
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 2500 }), 4000, 0, t)).toBeNull();
+    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 2500 }), 5000, 0, t)!;
     expect(closed.patch.status).toBe("NO_RESPONSE");
     expect(closed.actions).toEqual([]);
   });
   it("a creator we just wrote to (counter, question) gets a full gap to answer", () => {
-    expect(decideSweep(inv({ lastOutboundAt: 2090 }), 2150, 0, t, 2000)).toBeNull();
-    expect(decideSweep(inv({ lastOutboundAt: 2090 }), 2200, 0, t, 2000)!.patch).toEqual({ reminders: 1 });
-  });
-  it("if nobody replies at all, the follow-up goes out after the grace period", () => {
-    expect(decideSweep(inv(), 900, 0, t, null)).toBeNull();
-    expect(decideSweep(inv(), 1000, 0, t, null)!.patch).toEqual({ reminders: 1 });
+    expect(decideSweep(inv({ lastOutboundAt: 1500 }), 3500, 0, t)).toBeNull();
+    expect(decideSweep(inv({ lastOutboundAt: 1500 }), 4000, 0, t)!.patch).toEqual({ reminders: 1 });
   });
   it("two follow-ups when configured that way", () => {
-    const two = { ...t, reminders: 2 };
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 2100 }), 2200, 0, two, 2000)!.patch).toEqual({ reminders: 2 });
+    const two = { ...t, reminders: 2, reminderGapMs: 1000, cutoffGapMs: 1000, hardMs: 9000 };
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 1000 }), 2000, 0, two)!.patch).toEqual({ reminders: 2 });
   });
-  it("hard deadline closes everything open", () => {
-    expect(decideSweep(inv(), 5001, 0, t, null)!.patch.status).toBe("NO_RESPONSE");
+  it("the end of the window closes everything open, even before a follow-up was due", () => {
+    expect(decideSweep(inv({ lastOutboundAt: 4900 }), 5000, 0, t)!.patch.status).toBe("NO_RESPONSE");
   });
 });
 

@@ -38,7 +38,7 @@ describe("offer wording", () => {
 });
 
 describe("silent creators", () => {
-  it("get one follow-up after the first reply, then NO_RESPONSE and nothing more", async () => {
+  it("get one follow-up halfway through the window, then NO_RESPONSE and nothing more", async () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const { createRun, getView, sweepRun } = await import("@/lib/run");
     const { store } = await import("@/lib/store");
@@ -46,11 +46,11 @@ describe("silent creators", () => {
     // age the run by editing its stored times, as if the clock had moved
     const age = async (ms: number) => {
       const r = (await store().get<typeof run>(`run:${run.id}`))!;
-      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms, firstReplyAt: (r.firstReplyAt ?? 0) - ms });
+      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms });
       for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
     };
     for (let k = 0; k < 2; k++) {
-      await age(61_000); // one minute of silence per step: the follow-up, then closed
+      await age(151_000); // 2.5 minutes of silence per step: the follow-up, then the end of the window
       await sweepRun(run.id);
     }
     const v = (await getView(run.id))!;
@@ -184,36 +184,35 @@ describe("one summary per manager", () => {
   });
 });
 
-describe("late replies", () => {
-  it("nobody is chased while the replies have not started; the follow-up comes a minute after the first one", async () => {
+describe("the five-minute window", () => {
+  it("nobody is chased before the halfway point; the window then closes whoever is still silent", async () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const { createRun, getView, handleReply, sweepRun } = await import("@/lib/run");
     const { store } = await import("@/lib/store");
-    const run = await createRun(await parseWorkbook(await roster([])), { fileName: "late.xlsx" });
+    const run = await createRun(await parseWorkbook(await roster([])), { fileName: "window.xlsx" });
     const age = async (ms: number) => {
       const r = (await store().get<typeof run>(`run:${run.id}`))!;
-      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms, ...(r.firstReplyAt ? { firstReplyAt: r.firstReplyAt - ms } : {}) });
+      await store().put(`run:${run.id}`, { ...r, createdAt: r.createdAt - ms });
       for (const i of (await getView(run.id))!.invites) await store().put(`inv:${run.id}:${i.inviteId}`, { ...i, lastOutboundAt: i.lastOutboundAt - ms });
     };
     const kinds = async (id: string) => (await getView(run.id))!.mails.filter((m) => m.direction === "out" && m.inviteId === id).map((m) => m.kind);
 
-    await age(10 * 60_000); // ten quiet minutes after the offers: the other side is simply late
+    await age(100_000); // 1:40 in
     await sweepRun(run.id);
     expect(await kinds("INV-002")).toEqual(["offer"]);
 
-    await handleReply(run.id, "INV-001", "Yes, happy to do it", { via: "t" }); // the first reply starts the countdown
-    await sweepRun(run.id);
-    expect(await kinds("INV-002")).toEqual(["offer"]); // not yet: a minute has not passed since it
-
-    await age(61_000);
+    await age(60_000); // 2:40 in: halfway passed, one follow-up to everyone still silent
     await sweepRun(run.id);
     expect(await kinds("INV-002")).toEqual(["offer", "reminder"]);
-    expect(await kinds("INV-001")).toEqual(["offer", "confirm"]); // the one who replied is not chased
 
-    await age(61_000);
+    await handleReply(run.id, "INV-001", "Yes, happy to do it", { via: "t" }); // a reply after the follow-up still counts
+    expect(await kinds("INV-001")).toEqual(["offer", "reminder", "confirm"]);
+
+    await age(150_000); // 5:10 in: the window is over
     await sweepRun(run.id);
     const v = (await getView(run.id))!;
     expect(v.invites.map((i) => i.status)).toEqual(["CONFIRMED", "NO_RESPONSE", "NO_RESPONSE", "NO_RESPONSE"]);
     expect(await kinds("INV-002")).toEqual(["offer", "reminder"]); // exactly one follow-up
+    expect(v.mails.filter((m) => m.kind === "summary")).toHaveLength(1); // the manager's summary went out at the end
   });
 });

@@ -95,7 +95,7 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
 }
 
 // Timer-driven decisions: the follow-ups, the cut-off, and the hard stop.
-export function decideSweep(inv: InviteState, now: number, createdAt: number, t: Timers, firstReplyAt?: number | null): Decision | null {
+export function decideSweep(inv: InviteState, now: number, createdAt: number, t: Timers): Decision | null {
   if (isFinal(inv.status)) return null;
   const closeNoResponse = (why: string): Decision => ({
     patch: { status: "NO_RESPONSE", agreedFee: null },
@@ -107,10 +107,7 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
   const sent = inv.reminders ?? ((inv as { reminderSent?: boolean }).reminderSent ? 1 : 0);
   const max = t.reminders ?? 1;
   const more = sent < max;
-  // Silence is counted from the first replies; if nobody has replied at all, from the upload plus the grace period.
-  const anchor = firstReplyAt ?? createdAt + (t.noReplyGraceMs ?? 0) - t.reminderGapMs;
-  const since = more ? Math.max(inv.lastOutboundAt, anchor) : inv.lastOutboundAt;
-  if (now < since + (more ? t.reminderGapMs : t.cutoffGapMs)) return null;
+  if (now < inv.lastOutboundAt + (more ? t.reminderGapMs : t.cutoffGapMs)) return null;
   if (more) {
     const n = sent + 1;
     return { patch: { reminders: n }, actions: [{ type: "mail", kind: "reminder" }], event: `No reply → follow-up ${n} of ${max} sent` };

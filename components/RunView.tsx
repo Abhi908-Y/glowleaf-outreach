@@ -77,23 +77,7 @@ export default function RunView({ id }: { id: string }) {
         </nav>
 
         <div>
-          {v.done < v.total ? (
-            <div className="notice running">
-              {run.firstReplyAt ? (
-                <>
-                  <strong>The test script is running.</strong> Replies are being handled automatically. Each manager gets their summary in about 2 to 3 minutes after the first replies. Creators who have not replied get one follow-up a minute after the first replies, and are then marked no response. This page updates by itself.
-                </>
-              ) : (
-                <>
-                  <strong>Offers are out. Waiting for the first replies.</strong> As soon as replies start arriving, creators who have not replied get one follow-up a minute later, and each manager gets their summary about 2 to 3 minutes after that. If nobody replies at all within {Math.round(run.timers.noReplyGraceMs / 60000)} minutes, the follow-up goes out anyway. This page updates by itself.
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="notice done">
-              <strong>All done.</strong> Every creator has been dealt with, and each manager has been emailed their own summary. Download the results below.
-            </div>
-          )}
+          <ProgressBanner run={run} done={v.done} total={v.total} />
 
           {run.warnings && run.warnings.length > 0 && (
             <div className="notice">
@@ -257,6 +241,36 @@ export default function RunView({ id }: { id: string }) {
         </div>
       </div>
     </>
+  );
+}
+
+// The "we are working on it" banner: a live countdown to the end of the campaign window, then "all done".
+function ProgressBanner({ run, done, total }: { run: Run; done: number; total: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (done >= total) {
+    return (
+      <div className="notice done">
+        <strong>All done.</strong> Every influencer has been dealt with, and each manager has been emailed their own summary. Download the results below.
+      </div>
+    );
+  }
+  const windowMs = run.timers.hardMs;
+  const mins = Math.round((windowMs / 60000) * 10) / 10;
+  const left = Math.max(0, run.createdAt + windowMs - now);
+  const clock = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}`;
+  return (
+    <div className="notice running">
+      <strong>We&apos;re working on it. Right now we are negotiating with the influencers.</strong>
+      It will take roughly 3 to {mins} minutes to get the summary, and the whole process closes within {mins} minutes of the upload. Influencers who have not replied get one follow-up about halfway through, and anyone still silent at the end is marked no response. Each manager then gets their summary by email. This page updates by itself.
+      <div className="countdown">
+        <b>{left > 0 ? `${clock} left` : "Wrapping up…"}</b>
+        <div className="bar"><i style={{ width: `${Math.min(100, ((windowMs - left) / windowMs) * 100)}%` }} /></div>
+      </div>
+    </div>
   );
 }
 
