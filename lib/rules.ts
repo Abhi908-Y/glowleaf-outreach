@@ -103,11 +103,14 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
     event: why,
   });
   if (now >= createdAt + t.hardMs) return closeNoResponse("Deadline reached with no answer → NO_RESPONSE");
-  const more = inv.reminders < t.reminders;
+  // campaigns saved before follow-ups were counted have reminderSent instead of reminders, and timers without a count
+  const sent = inv.reminders ?? ((inv as { reminderSent?: boolean }).reminderSent ? 1 : 0);
+  const max = t.reminders ?? 1;
+  const more = sent < max;
   if (now < inv.lastOutboundAt + (more ? t.reminderGapMs : t.cutoffGapMs)) return null;
   if (more) {
-    const n = inv.reminders + 1;
-    return { patch: { reminders: n }, actions: [{ type: "mail", kind: "reminder" }], event: `No reply → follow-up ${n} of ${t.reminders} sent` };
+    const n = sent + 1;
+    return { patch: { reminders: n }, actions: [{ type: "mail", kind: "reminder" }], event: `No reply → follow-up ${n} of ${max} sent` };
   }
   return closeNoResponse("Still no reply after the follow-ups → NO_RESPONSE");
 }
