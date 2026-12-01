@@ -14,12 +14,14 @@ export const cfg = {
   geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
   appUrl: () => process.env.APP_URL || "",
   timers: (): Timers => ({
-    // The whole campaign runs inside one window that starts at upload (default 5 minutes). Silent creators get one
-    // follow-up halfway; anything still open when the window ends is closed as NO_RESPONSE and the summaries go out.
+    // The first reply starts a 5 minute countdown. Anyone silent gets one follow-up halfway; when it ends they are marked
+    // NO_RESPONSE and each manager is emailed. The manager can extend it from the dashboard. If nobody replies at all
+    // the countdown starts after the grace period, and the hard limit keeps the summary inside the owner's two hours.
     reminders: num(process.env.REMINDER_COUNT, 1),
-    reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 2.5) * min,
-    cutoffGapMs: num(process.env.CUTOFF_AFTER_MIN, 2.5) * min,
-    hardMs: num(process.env.HARD_DEADLINE_MIN, 5) * min,
+    reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 1) * min,
+    windowMs: num(process.env.WINDOW_MIN, 5) * min,
+    noReplyGraceMs: num(process.env.NO_REPLY_GRACE_MIN, 30) * min,
+    hardMs: num(process.env.HARD_DEADLINE_MIN, 110) * min,
   }),
 };
 

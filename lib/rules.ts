@@ -95,24 +95,29 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
 }
 
 // Timer-driven decisions: the follow-ups, the cut-off, and the hard stop.
-export function decideSweep(inv: InviteState, now: number, createdAt: number, t: Timers): Decision | null {
+export function decideSweep(
+  inv: InviteState, now: number, createdAt: number, t: Timers,
+  opts: { firstReplyAt?: number | null; extendedMs?: number } = {},
+): Decision | null {
   if (isFinal(inv.status)) return null;
-  const closeNoResponse = (why: string): Decision => ({
-    patch: { status: "NO_RESPONSE", agreedFee: null },
-    actions: [],
-    event: why,
-  });
-  if (now >= createdAt + t.hardMs) return closeNoResponse("Deadline reached with no answer → NO_RESPONSE");
-  // campaigns saved before follow-ups were counted have reminderSent instead of reminders, and timers without a count
+  // The countdown starts at the first reply (the replying side may be late); with no reply at all, after a grace period.
+  // campaigns saved before this have timers without a window or grace: they keep their old single deadline.
+  const windowMs = t.windowMs ?? t.hardMs;
+  const start = opts.firstReplyAt ?? createdAt + (t.noReplyGraceMs ?? 0);
+  const end = Math.min(start + windowMs + (opts.extendedMs ?? 0), createdAt + t.hardMs);
+  if (now >= end) {
+    return { patch: { status: "NO_RESPONSE", agreedFee: null }, actions: [], event: "Time is up with no answer → NO_RESPONSE" };
+  }
+  // campaigns saved before follow-ups were counted have reminderSent instead of reminders
   const sent = inv.reminders ?? ((inv as { reminderSent?: boolean }).reminderSent ? 1 : 0);
   const max = t.reminders ?? 1;
-  const more = sent < max;
-  if (now < inv.lastOutboundAt + (more ? t.reminderGapMs : t.cutoffGapMs)) return null;
-  if (more) {
+  // one follow-up, halfway through the countdown, and never right after we wrote to them (counter, question)
+  const due = Math.max(start + windowMs / 2, inv.lastOutboundAt + (t.reminderGapMs ?? 0));
+  if (sent < max && now >= due) {
     const n = sent + 1;
     return { patch: { reminders: n }, actions: [{ type: "mail", kind: "reminder" }], event: `No reply → follow-up ${n} of ${max} sent` };
   }
-  return closeNoResponse("Still no reply after the follow-ups → NO_RESPONSE");
+  return null;
 }
 
 export const summaryLine = (inv: Pick<InviteState, "inviteId" | "status" | "agreedFee">) =>

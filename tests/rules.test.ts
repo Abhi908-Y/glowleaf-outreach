@@ -67,30 +67,42 @@ describe("other rules", () => {
 });
 
 describe("timers", () => {
-  // window of 5000 from upload; follow-up after 2500 of silence; the hard stop closes whatever is still open
-  const t = { reminders: 1, reminderGapMs: 2500, cutoffGapMs: 2500, hardMs: 5000 };
-  it("one follow-up halfway through the window", () => {
-    expect(decideSweep(inv(), 2000, 0, t)).toBeNull();
-    const r = decideSweep(inv(), 2500, 0, t)!;
+  // countdown of 5000 from the first reply; follow-up halfway; 100 minimum silence after we write; grace 20000 if nobody replies
+  const t = { reminders: 1, reminderGapMs: 100, windowMs: 5000, noReplyGraceMs: 20000, hardMs: 60000 };
+  it("nobody is chased or closed before the first reply", () => {
+    expect(decideSweep(inv(), 15000, 0, t)).toBeNull(); // offers went out at 0, still no reply, still inside the grace
+  });
+  it("the first reply starts the countdown: one follow-up halfway, everyone still silent closed at the end", () => {
+    const o = { firstReplyAt: 10000 };
+    expect(decideSweep(inv(), 12000, 0, t, o)).toBeNull();
+    const r = decideSweep(inv(), 12500, 0, t, o)!;
     expect(r.patch).toEqual({ reminders: 1 });
     expect(r.actions).toEqual([{ type: "mail", kind: "reminder" }]);
-  });
-  it("after the follow-up, silence closes as no response and nothing is sent", () => {
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 2500 }), 4000, 0, t)).toBeNull();
-    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 2500 }), 5000, 0, t)!;
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 14900, 0, t, o)).toBeNull(); // only one follow-up
+    const closed = decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 15000, 0, t, o)!;
     expect(closed.patch.status).toBe("NO_RESPONSE");
-    expect(closed.actions).toEqual([]);
+    expect(closed.actions).toEqual([]); // nothing is sent when we give up
   });
-  it("a creator we just wrote to (counter, question) gets a full gap to answer", () => {
-    expect(decideSweep(inv({ lastOutboundAt: 1500 }), 3500, 0, t)).toBeNull();
-    expect(decideSweep(inv({ lastOutboundAt: 1500 }), 4000, 0, t)!.patch).toEqual({ reminders: 1 });
+  it("a creator we just wrote to (counter, question) is not chased straight away", () => {
+    const o = { firstReplyAt: 10000 };
+    expect(decideSweep(inv({ lastOutboundAt: 12450 }), 12500, 0, t, o)).toBeNull();
+    expect(decideSweep(inv({ lastOutboundAt: 12450 }), 12550, 0, t, o)!.patch).toEqual({ reminders: 1 });
   });
-  it("two follow-ups when configured that way", () => {
-    const two = { ...t, reminders: 2, reminderGapMs: 1000, cutoffGapMs: 1000, hardMs: 9000 };
-    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 1000 }), 2000, 0, two)!.patch).toEqual({ reminders: 2 });
+  it("extending adds time before the close", () => {
+    const o = { firstReplyAt: 10000, extendedMs: 5000 };
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 15000, 0, t, o)).toBeNull(); // would have closed
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 20000, 0, t, o)!.patch.status).toBe("NO_RESPONSE");
   });
-  it("the end of the window closes everything open, even before a follow-up was due", () => {
-    expect(decideSweep(inv({ lastOutboundAt: 4900 }), 5000, 0, t)!.patch.status).toBe("NO_RESPONSE");
+  it("if nobody ever replies, the countdown starts after the grace period", () => {
+    expect(decideSweep(inv(), 22400, 0, t)).toBeNull();
+    expect(decideSweep(inv(), 22500, 0, t)!.patch).toEqual({ reminders: 1 });
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 22500 }), 25000, 0, t)!.patch.status).toBe("NO_RESPONSE");
+  });
+  it("the hard limit closes everything, however far it was extended", () => {
+    expect(decideSweep(inv(), 60000, 0, t, { firstReplyAt: 59000, extendedMs: 999999 })!.patch.status).toBe("NO_RESPONSE");
+  });
+  it("two follow-ups would need reminders: 2, but only one is sent by default", () => {
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 12500 }), 13000, 0, t, { firstReplyAt: 10000 })).toBeNull();
   });
 });
 
