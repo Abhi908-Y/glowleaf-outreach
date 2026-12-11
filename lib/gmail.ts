@@ -7,6 +7,7 @@ import { mapLimit } from "./util";
 const SCOPES = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const ACCOUNT_KEY = "gmail:account";
+const OUTBOUND_HEADER = "X-Glowleaf-Outbound";
 
 export interface Account { email: string; refreshToken: string; connectedAt: number }
 export interface Inbound { id: string; threadId: string; from: string; subject: string; text: string; at: number }
@@ -79,6 +80,7 @@ export async function sendGmail(m: { to: string; subject: string; text: string }
     `From: ${mimeWord(cfg.fromName())} <${acct.email}>`,
     `To: ${oneLine(m.to)}`,
     `Subject: ${mimeWord(oneLine(m.subject))}`,
+    `${OUTBOUND_HEADER}: 1`, // lets the inbox reader tell our own mail from a reply sent from this same mailbox
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
@@ -98,15 +100,17 @@ function bodyText(p: Part, mime: string): string {
 const htmlToText = (h: string) => h.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'");
 
 // Unseen inbox messages that arrived after `sinceMs` (when the oldest open campaign started), so old mail is never read.
-// Each message is handed out once, ever.
+// Each message is handed out once, ever. Mail sent from this mailbox is included on purpose: a test script may reply as
+// a creator from the connected account itself. Only the mail Glowleaf sent (marked with a header) is left out.
 export async function fetchInbound(sinceMs: number): Promise<Inbound[]> {
-  const q = encodeURIComponent(`in:inbox -from:me after:${Math.floor(sinceMs / 1000)}`);
+  const q = encodeURIComponent(`in:inbox after:${Math.floor(sinceMs / 1000)}`);
   const list = await api<{ messages?: { id: string }[] }>(`/messages?q=${q}&maxResults=100`);
   const fresh: string[] = [];
   for (const { id } of list.messages ?? []) if (await store().claim(`gmail:seen:${id}`)) fresh.push(id);
-  return mapLimit(fresh, 8, async (id): Promise<Inbound> => {
+  const all = await mapLimit(fresh, 8, async (id): Promise<Inbound | null> => {
     const m = await api<{ threadId: string; internalDate?: string; payload: Part & { headers: { name: string; value: string }[] } }>(`/messages/${id}?format=full`);
     const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? "";
+    if (h(OUTBOUND_HEADER.toLowerCase())) return null; // our own offer, reminder, confirmation or summary
     const from = h("from");
     const text = (bodyText(m.payload, "text/plain") || htmlToText(bodyText(m.payload, "text/html")) || decode(m.payload.body?.data)).trim();
     return {
@@ -115,4 +119,5 @@ export async function fetchInbound(sinceMs: number): Promise<Inbound[]> {
       at: Number(m.internalDate) || Date.now(),
     };
   });
+  return all.filter((x): x is Inbound => x !== null);
 }

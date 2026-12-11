@@ -149,6 +149,53 @@ describe("Gmail", () => {
       process.env.MAIL_MODE = "simulate";
     }
   });
+
+  // A test script can reply as a creator from the connected mailbox itself. Our own mail sits in that inbox too.
+  it("reads a reply sent from the connected mailbox itself, and ignores the mail Glowleaf sent", async () => {
+    process.env.MAIL_MODE = "live";
+    process.env.GOOGLE_CLIENT_ID = "id";
+    process.env.GOOGLE_CLIENT_SECRET = "secret";
+    const realFetch = globalThis.fetch;
+    let marked = 0, sentCount = 0, query = "";
+    const body = (t: string) => ({ data: Buffer.from(t).toString("base64url") });
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+      if (u.includes("oauth2.googleapis.com/token")) return json({ access_token: "tok", expires_in: 3600 });
+      if (u.endsWith("/messages/send")) {
+        const raw = Buffer.from(JSON.parse(String(init?.body)).raw, "base64url").toString();
+        sentCount++;
+        if (/^X-Glowleaf-Outbound: 1$/m.test(raw)) marked++;
+        return json({ id: `s${sentCount}`, threadId: `th${sentCount}` });
+      }
+      if (u.includes("/messages?q=")) { query = decodeURIComponent(u); return json({ messages: [{ id: "own1" }, { id: "self2" }] }); }
+      const hdr = (extra: { name: string; value: string }[], subject: string) => [{ name: "From", value: "Glowleaf <brand@gmail.com>" }, { name: "Subject", value: subject }, ...extra];
+      if (u.includes("/messages/own1")) // an offer we sent, sitting in the same inbox
+        return json({ threadId: "th9", internalDate: String(Date.now()), payload: { mimeType: "text/plain", headers: hdr([{ name: "X-Glowleaf-Outbound", value: "1" }], "[INV-001] Paid collaboration invite"), body: body("Hi, the standard fee is 10000. Reply yes to accept.") } });
+      if (u.includes("/messages/self2")) // the script's reply, a new message from the same address
+        return json({ threadId: "th10", internalDate: String(Date.now()), payload: { mimeType: "text/plain", headers: hdr([], "Re: [INV-002] Paid collaboration invite"), body: body("Yes, count me in!") } });
+      throw new Error("unexpected fetch " + u);
+    }) as typeof fetch;
+    try {
+      const { store } = await import("@/lib/store");
+      await store().put("gmail:account", { email: "brand@gmail.com", refreshToken: "r", connectedAt: Date.now() });
+      await store().put("gmail:lastpoll", null);
+      const { parseWorkbook } = await import("@/lib/parse");
+      const { createRun, getView, pollInbox } = await import("@/lib/run");
+      const run = await createRun(await parseWorkbook(await roster([])), { fileName: "self" });
+      expect(marked).toBe(sentCount); // every mail we send carries the marker
+
+      await pollInbox();
+      expect(query).not.toContain("-from:me");
+      const inv = (await getView(run.id))!.invites;
+      expect(inv[1].status).toBe("CONFIRMED"); // INV-002: answered from our own address
+      expect(inv[1].agreedFee).toBe(10000);
+      expect(inv[0].status).toBe("OFFERED"); // INV-001: our own offer is not read as a reply
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env.MAIL_MODE = "simulate";
+    }
+  });
 });
 
 describe("one summary per manager", () => {

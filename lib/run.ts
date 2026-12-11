@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { classifyReply } from "./classify";
 import { cfg } from "./config";
 import { creatorMail, escalationMail, offerIntro, summaryMail } from "./emails";
-import { fetchInbound, type Inbound } from "./gmail";
+import { fetchInbound, gmailAccount, type Inbound } from "./gmail";
 import { lifecycle } from "./lifecycle";
 import { logMail, sendMails, type OutMail } from "./mail";
 import type { Parsed } from "./parse";
@@ -130,6 +130,15 @@ async function matchInbound(m: Inbound): Promise<{ runId: string; inviteId: stri
   for (const r of runs) {
     const inv = (await loadInvites(r.id)).find((i) => i.inviteId.toUpperCase() === tag && base(i.creator.email) === base(m.from));
     if (inv) return { runId: r.id, inviteId: inv.inviteId };
+  }
+  // A test script may answer as a creator from the connected mailbox itself. Mail Glowleaf sent is filtered out earlier,
+  // so what is left from our own address is a scripted reply: trust the tag, newest campaign that is still open first.
+  const mine = (await gmailAccount())?.email;
+  if (mine && base(m.from) === base(mine)) {
+    const hits: { runId: string; inv: InviteState }[] = [];
+    for (const r of runs) { const inv = (await loadInvites(r.id)).find((i) => i.inviteId.toUpperCase() === tag); if (inv) hits.push({ runId: r.id, inv }); }
+    const pick = hits.find((h) => !isFinal(h.inv.status)) ?? hits[0];
+    if (pick) return { runId: pick.runId, inviteId: pick.inv.inviteId };
   }
   return null;
 }
