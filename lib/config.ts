@@ -20,6 +20,7 @@ export const cfg = {
     reminderGapMs: num(process.env.REMINDER_AFTER_MIN, 1) * min,
     windowMs: num(process.env.WINDOW_MIN, 10) * min,
     hardMs: num(process.env.HARD_DEADLINE_MIN, 110) * min,
+    negotiationMs: num(process.env.NEGOTIATION_MIN, 30) * min,
   }),
 };
 

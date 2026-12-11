@@ -13,6 +13,8 @@ export interface OutMail {
   inviteId: string | null;
 }
 
+interface ThreadRef { threadId: string; messageId?: string; subject: string }
+
 // Mail to a creator opens a Gmail thread; remembering it lets the reply find its invitation.
 const TO_CREATOR = new Set<MailKind>(["offer", "confirm", "counter", "polite_no", "decline_ack", "clarify", "reminder", "holding"]);
 
@@ -28,9 +30,16 @@ export async function sendMails(runId: string, mode: "live" | "simulate", mails:
     let error: string | undefined;
     if (mode === "live") {
       try {
-        const sent = await sendGmail(m);
+        // Every email to a creator is a reply inside the offer's Gmail conversation, with the offer's subject.
+        const toCreator = Boolean(runId && m.inviteId && TO_CREATOR.has(m.kind));
+        const ref = toCreator ? await store().get<ThreadRef>(`invthread:${runId}:${m.inviteId}`) : null;
+        if (ref) m = { ...m, subject: ref.subject };
+        const sent = await sendGmail(ref ? { ...m, thread: ref } : m);
         status = "sent";
-        if (runId && m.inviteId && TO_CREATOR.has(m.kind)) await store().put(`thread:${sent.threadId}`, { runId, inviteId: m.inviteId });
+        if (toCreator) {
+          await store().put(`thread:${sent.threadId}`, { runId, inviteId: m.inviteId });
+          if (!ref) await store().put(`invthread:${runId}:${m.inviteId}`, { threadId: sent.threadId, messageId: sent.messageId, subject: m.subject } satisfies ThreadRef);
+        }
       } catch (e) {
         status = "failed";
         error = e instanceof Error ? e.message : String(e);

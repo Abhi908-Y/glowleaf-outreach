@@ -33,6 +33,7 @@ export interface Timers {
   reminderGapMs: number; // least silence after our last email to a creator before a follow-up
   windowMs: number; // from upload until anyone still silent is marked NO_RESPONSE (the follow-up goes out halfway)
   hardMs: number; // from upload: nothing stays open past this, however often it is extended
+  negotiationMs?: number; // a creator we countered or questioned gets this long after our last email before being closed (never past hardMs)
 }
 
 export interface Run {

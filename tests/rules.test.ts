@@ -85,6 +85,15 @@ describe("timers", () => {
     expect(decideSweep(inv({ lastOutboundAt: 4950 }), 5000, 0, t)).toBeNull();
     expect(decideSweep(inv({ lastOutboundAt: 4950 }), 5050, 0, t)!.patch).toEqual({ reminders: 1 });
   });
+  it("a creator we countered gets longer after our last email, but never past the hard limit", () => {
+    const tn = { ...t, negotiationMs: 20000 };
+    const countered = inv({ counterSent: true, reminders: 1, lastOutboundAt: 9000 });
+    expect(decideSweep(countered, 10000, 0, tn)).toBeNull(); // the window is over, but we only just wrote to them
+    expect(decideSweep(countered, 28999, 0, tn)).toBeNull();
+    expect(decideSweep(countered, 29000, 0, tn)!.patch.status).toBe("NO_RESPONSE");
+    expect(decideSweep(inv({ counterSent: true, reminders: 1, lastOutboundAt: 55000 }), 60000, 0, tn)!.patch.status).toBe("NO_RESPONSE"); // hard limit
+    expect(decideSweep(inv({ reminders: 1, lastOutboundAt: 9000 }), 10000, 0, tn)!.patch.status).toBe("NO_RESPONSE"); // never replied: still closed at the window
+  });
   it("the hard limit closes everything even if the window is longer", () => {
     expect(decideSweep(inv(), 60000, 0, { ...t, windowMs: 999999 })!.patch.status).toBe("NO_RESPONSE");
   });

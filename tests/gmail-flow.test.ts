@@ -103,20 +103,22 @@ describe("Gmail", () => {
     process.env.GOOGLE_CLIENT_ID = "id";
     process.env.GOOGLE_CLIENT_SECRET = "secret";
     const realFetch = globalThis.fetch;
-    const sent: { to: string; subject: string }[] = [];
+    const sent: { to: string; subject: string; threadId?: string; inReplyTo: string }[] = [];
     let reply: { threadId: string } | null = null;
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (u.includes("oauth2.googleapis.com/token")) return json({ access_token: "tok", expires_in: 3600 });
       if (u.endsWith("/messages/send")) {
-        const raw = Buffer.from(JSON.parse(String(init?.body)).raw, "base64url").toString();
+        const body = JSON.parse(String(init?.body));
+        const raw = Buffer.from(body.raw, "base64url").toString();
         const header = (n: string) => raw.match(new RegExp(`^${n}: (.*)$`, "mi"))?.[1] ?? "";
         const subj = header("Subject"); // non-ASCII subjects (the rupee sign) travel as one encoded word, as a mail client would show them
         const enc = subj.match(/^=\?UTF-8\?B\?(.*)\?=$/);
-        sent.push({ to: header("To"), subject: enc ? Buffer.from(enc[1], "base64").toString() : subj });
+        sent.push({ to: header("To"), subject: enc ? Buffer.from(enc[1], "base64").toString() : subj, threadId: body.threadId, inReplyTo: header("In-Reply-To") });
         return json({ id: `m${sent.length}`, threadId: `t${sent.length}` });
       }
+      if (u.includes("format=metadata")) return json({ payload: { headers: [{ name: "Message-ID", value: `<${u.match(/messages\/([^?]+)/)![1]}@mail.gmail.com>` }] } });
       if (u.includes("/messages?q=")) return json(reply ? { messages: [{ id: "in1" }] } : {});
       if (u.includes("/messages/in1")) {
         const text = "Yes, count me in!";
@@ -144,6 +146,11 @@ describe("Gmail", () => {
       expect(inv.agreedFee).toBe(10000);
       expect(sent.at(-1)!.to).toBe("c1@example.com"); // the confirmation went back
       expect(sent.at(-1)!.subject).toMatch(/^\[INV-001\]/);
+      // the confirmation is a reply inside the offer's own Gmail conversation: same thread, same subject, pointing at the offer
+      expect(sent.at(-1)!.threadId).toBe("t1");
+      expect(sent.at(-1)!.subject).toBe(sent[0].subject);
+      expect(sent.at(-1)!.inReplyTo).toBe("<m1@mail.gmail.com>");
+      expect(sent[0].threadId).toBeUndefined(); // the offer itself starts the conversation
     } finally {
       globalThis.fetch = realFetch;
       process.env.MAIL_MODE = "simulate";

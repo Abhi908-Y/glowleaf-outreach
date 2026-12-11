@@ -101,7 +101,10 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
   // campaigns saved before this have timers without a window: they keep their old single deadline.
   const windowMs = t.windowMs ?? t.hardMs;
   const start = createdAt;
-  const end = Math.min(start + windowMs, createdAt + t.hardMs);
+  // A creator we are mid-conversation with (we sent a counter or a question) gets longer to answer than someone who never replied.
+  const engaged = inv.counterSent || inv.clarifySent;
+  const closeAt = engaged ? Math.max(start + windowMs, inv.lastOutboundAt + (t.negotiationMs ?? 0)) : start + windowMs;
+  const end = Math.min(closeAt, createdAt + t.hardMs);
   if (now >= end) {
     return { patch: { status: "NO_RESPONSE", agreedFee: null }, actions: [], event: "Time is up with no answer → NO_RESPONSE" };
   }

@@ -73,13 +73,19 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 const mimeWord = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
 
-export async function sendGmail(m: { to: string; subject: string; text: string }): Promise<{ id: string; threadId: string }> {
+// `thread` makes the email a reply inside an existing Gmail conversation (Gmail needs the threadId, the same subject and
+// In-Reply-To/References). Without it the email starts a new conversation and returns the Message-ID Gmail gave it.
+export async function sendGmail(
+  m: { to: string; subject: string; text: string; thread?: { threadId: string; messageId?: string } },
+): Promise<{ id: string; threadId: string; messageId?: string }> {
   const acct = await gmailAccount();
   if (!acct) throw new Error("Gmail is not connected. Connect it on the Connect Gmail page first.");
+  const mid = m.thread?.messageId;
   const raw = [
     `From: ${mimeWord(cfg.fromName())} <${acct.email}>`,
     `To: ${oneLine(m.to)}`,
     `Subject: ${mimeWord(oneLine(m.subject))}`,
+    ...(mid ? [`In-Reply-To: ${mid}`, `References: ${mid}`] : []),
     `${OUTBOUND_HEADER}: 1`, // lets the inbox reader tell our own mail from a reply sent from this same mailbox
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
@@ -87,7 +93,14 @@ export async function sendGmail(m: { to: string; subject: string; text: string }
     "",
     Buffer.from(m.text, "utf8").toString("base64").replace(/(.{76})/g, "$1\r\n"),
   ].join("\r\n");
-  return api(`/messages/send`, { method: "POST", body: JSON.stringify({ raw: Buffer.from(raw).toString("base64url") }) });
+  const sent = await api<{ id: string; threadId: string }>(`/messages/send`, {
+    method: "POST", body: JSON.stringify({ raw: Buffer.from(raw).toString("base64url"), ...(m.thread ? { threadId: m.thread.threadId } : {}) }),
+  });
+  if (m.thread) return sent;
+  // Gmail replaces the Message-ID we would set, so read back the real one: later emails in this thread must point at it.
+  const meta = await api<{ payload?: { headers?: { name: string; value: string }[] } }>(`/messages/${sent.id}?format=metadata&metadataHeaders=Message-ID`).catch(() => null);
+  const messageId = meta?.payload?.headers?.find((h) => h.name.toLowerCase() === "message-id")?.value;
+  return { ...sent, messageId };
 }
 
 interface Part { mimeType?: string; body?: { data?: string }; parts?: Part[] }
