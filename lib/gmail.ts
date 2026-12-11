@@ -116,8 +116,9 @@ const htmlToText = (h: string) => h.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").
 // Each message is handed out once, ever. Mail sent from this mailbox is included on purpose: a test script may reply as
 // a creator from the connected account itself. Only the mail Glowleaf sent (marked with a header) is left out.
 export async function fetchInbound(sinceMs: number): Promise<Inbound[]> {
-  const q = encodeURIComponent(`in:inbox after:${Math.floor(sinceMs / 1000)}`);
-  const list = await api<{ messages?: { id: string }[] }>(`/messages?q=${q}&maxResults=100`);
+  // Spam too: Gmail files replies from new or unusual senders there, and "in:inbox" never shows them.
+  const q = encodeURIComponent(`{in:inbox in:spam} after:${Math.floor(sinceMs / 1000)}`);
+  const list = await api<{ messages?: { id: string }[] }>(`/messages?q=${q}&includeSpamTrash=true&maxResults=100`);
   const fresh: string[] = [];
   for (const { id } of list.messages ?? []) if (await store().claim(`gmail:seen:${id}`)) fresh.push(id);
   const all = await mapLimit(fresh, 8, async (id): Promise<Inbound | null> => {

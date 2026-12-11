@@ -194,6 +194,8 @@ describe("Gmail", () => {
 
       await pollInbox();
       expect(query).not.toContain("-from:me");
+      expect(query).toContain("in:spam"); // replies that Gmail filed under Spam are read too
+      expect(query).toContain("includeSpamTrash=true");
       const inv = (await getView(run.id))!.invites;
       expect(inv[1].status).toBe("CONFIRMED"); // INV-002: answered from our own address
       expect(inv[1].agreedFee).toBe(10000);
