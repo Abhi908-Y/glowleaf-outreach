@@ -54,7 +54,8 @@ export function fallbackClassify(text: string): Classification {
     source: "fallback" as const,
   };
   if (STRONG_NO.test(text) && !accept) return { ...base, intent: "DECLINE", fee: null };
-  if (amounts.length) return { ...base, intent: "COUNTER", fee: amounts[amounts.length - 1] };
+  // a yes that is not a question counts as saying yes to the fee they name ("ok, 12000 works"); "can you do 12000?" does not
+  if (amounts.length) return { ...base, intent: "COUNTER", fee: amounts[amounts.length - 1], commits: accept && !/\?/.test(text) };
   if (accept) return { ...base, intent: "ACCEPT", fee: null };
   return { ...base, intent: "UNCLEAR", fee: null };
 }
@@ -68,8 +69,9 @@ const SCHEMA = {
     asks_ad_rights: { type: "BOOLEAN" },
     other_terms: { type: "STRING" },
     opt_out: { type: "BOOLEAN" },
+    commits: { type: "BOOLEAN" },
   },
-  required: ["intent", "fee", "asks_exclusivity", "asks_ad_rights", "other_terms", "opt_out"],
+  required: ["intent", "fee", "asks_exclusivity", "asks_ad_rights", "other_terms", "opt_out", "commits"],
 };
 
 async function gemini(prompt: string, schema?: object): Promise<string | null> {
@@ -102,6 +104,7 @@ Return JSON:
 - asks_ad_rights: true if they raise reuse or usage rights of the content in ads or paid media.
 - other_terms: a short phrase for any other commercial term they want added or changed (payment terms, free products, travel, extra deliverables). Empty string if none. Only things they ask the brand to add or change. Never include things they say they do not want or need ("no exclusivity needed" is not a term). A plain question is not a term. Never include the fee itself.
 - opt_out: true if they ask not to be emailed or contacted again.
+- commits: true only if the creator clearly says yes to doing the work at the fee they name ("yes, 12000 works", "deal at 12k", "I'll do it for 12000"). False if they are asking, proposing or negotiating ("can you do 12000?", "I want 12000", "what about 12k", "my rate is 12000").
 
 REPLY:
 """
@@ -119,6 +122,7 @@ ${text}
     asksAdRights: j.asks_ad_rights === true,
     otherTerms: typeof j.other_terms === "string" ? j.other_terms : "",
     optOut: j.opt_out === true,
+    commits: j.commits === true,
     source: "gemini",
   };
 }

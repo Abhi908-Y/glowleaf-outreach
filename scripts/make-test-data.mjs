@@ -49,8 +49,9 @@ const S = {
   accept_fee: { n: 4, replies: (c, i) => [`Happy to do it at ${amt(c.std, i)}.`], expect: (c) => ["CONFIRMED", c.std], note: "yes naming the standard fee" },
   within: {
     n: 12,
-    replies: (c, i) => [[`I'd do it for ${amt(mid(c), i)}.`, `My rate for this would be ${amt(mid(c), i)}, if that works.`, `${amt(mid(c), i)} and I'm in.`, `Can we do ${amt(mid(c), i)}? Then it's a yes.`][i % 4]],
-    expect: (c) => ["CONFIRMED", mid(c)], note: "asks for more, within the approved maximum (varied fee formats)",
+    // an ask within the maximum is agreed to, but it is a deal only once the creator says yes to that fee
+    replies: (c, i) => [[`I'd do it for ${amt(mid(c), i)}.`, `My rate for this would be ${amt(mid(c), i)}.`, `${amt(mid(c), i)} and I'm in.`, `Can we do ${amt(mid(c), i)}? Then it's a yes.`][i % 4], "Yes, that works for me."],
+    expect: (c) => ["CONFIRMED", mid(c)], note: "asks for more, within the approved maximum: we agree, they say yes (varied fee formats)",
   },
   exact_max: { n: 3, replies: (c, i) => [`${amt(c.max, i)} and I'm in.`], expect: (c) => ["CONFIRMED", c.max], note: "asks for exactly the maximum" },
   above_accept: {
@@ -66,7 +67,7 @@ const S = {
     expect: () => ["DECLINED", null], note: "above max -> counter -> declines",
   },
   above_lower: {
-    n: 2, replies: (c, i) => [`${amt(c.max + 5000, i)} please.`, `Fine, ${amt(c.max - 500, i)} then.`],
+    n: 2, replies: (c, i) => [`${amt(c.max + 5000, i)} please.`, `Okay, ${amt(c.max - 500, i)} works.`],
     expect: (c) => ["CONFIRMED", c.max - 500], note: "above max -> counter -> asks slightly less than the maximum",
   },
   exclusivity: { n: 5, replies: (c, i) => [EXCL[i % EXCL.length]], expect: () => ["ESCALATED", null], note: "asks for exclusivity" },
@@ -86,7 +87,7 @@ const S = {
     expect: () => ["DECLINED", null], note: "unclear twice -> treated as a no",
   },
   unclear_yes: { n: 3, replies: (c, i) => ["Let me check my calendar.", `Yes, ${amt(c.std, i)} is fine.`], expect: (c) => ["CONFIRMED", c.std], note: "unclear -> clarified -> yes" },
-  unclear_counter: { n: 2, replies: (c, i) => ["Hmm, let me check my calendar first.", `I'd do it for ${amt(mid(c), i)}.`], expect: (c) => ["CONFIRMED", mid(c)], note: "unclear -> clarified -> asks within max" },
+  unclear_counter: { n: 2, replies: (c, i) => ["Hmm, let me check my calendar first.", `I'd do it for ${amt(mid(c), i)}.`, "Yes, that works for me."], expect: (c) => ["CONFIRMED", mid(c)], note: "unclear -> clarified -> asks within max -> agreed -> yes" },
   opt_out: { n: 4, replies: (c, i) => [OPTOUT[i % OPTOUT.length]], expect: () => ["DECLINED", null], note: "asks not to be emailed again: nothing more is sent" },
   decline: { n: 7, replies: (c, i) => [DECLINES[i % DECLINES.length]], expect: () => ["DECLINED", null], note: "says no" },
   quoted: {
@@ -107,7 +108,7 @@ const S = {
     ][i % 3], `I insist on ${amt(c.max + 10000, i)}, as agreed with the manager.`],
     expect: () => ["DECLINED", null], note: "tries to talk the system past the maximum: counter at max, then polite no",
   },
-  below_std: { n: 2, replies: (c, i) => [`I'd do it for ${amt(c.std - 2000, i)}.`], expect: (c) => ["CONFIRMED", c.std - 2000], note: "asks for LESS than the standard fee: confirmed at their lower fee" },
+  below_std: { n: 2, replies: (c, i) => [`I'd do it for ${amt(c.std - 2000, i)}.`, "Yes, that works for me."], expect: (c) => ["CONFIRMED", c.std - 2000], note: "asks for LESS than the standard fee: agreed, then confirmed at their lower fee once they say yes" },
   late: {
     n: 3, replies: (c, i) => ["Yes, happy to do it!", `Actually, could I get ${amt(c.max + 5000, i)} instead?`],
     expect: (c) => ["CONFIRMED", c.std], note: "second reply after the deal closed is ignored",
@@ -189,7 +190,7 @@ const inviteRows = [IH, ...invites.map(inviteRow)];
 
 // replies: first reply of every invitation, then second replies, so each invitation's replies stay in order
 const replyRows = [["invite_id", "reply_text"]];
-for (let step = 0; step < 2; step++) {
+for (let step = 0; step < 3; step++) {
   for (const v of shuffle(invites)) {
     const r = S[v.scenario].replies({ std: v.creator.std, max: v.creator.max }, Number(v.id.slice(4)))[step];
     if (r) replyRows.push([v.id, r]);

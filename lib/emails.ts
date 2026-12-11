@@ -39,6 +39,11 @@ export function creatorMail(kind: MailKind, inv: InviteState, fee?: number, intr
         subject: `${id} Our best offer for ${camp}: ${inrSubject(fee ?? 0)}`,
         text: `${hi}Thank you for sharing your rate. The most we can offer for "${camp}" is ${inr(fee ?? 0)}.\n\nIf that works for you, please reply to this email and we'll lock it in.\n${sign}`,
       };
+    case "agree":
+      return {
+        subject: `${id} We can do ${inrSubject(fee ?? 0)} for ${camp}`,
+        text: `${hi}Thanks for coming back to us. We can do ${inr(fee ?? 0)} for "${camp}".\n\nIf that works for you, please reply "yes" and we'll lock it in.\n${sign}`,
+      };
     case "polite_no":
       return {
         subject: `${id} Thank you, ${first(callName(inv))}`,
@@ -76,9 +81,17 @@ export function escalationMail(inv: InviteState, reason: string, replyText: stri
   };
 }
 
-export function summaryMail(lines: string[], notes: string[] = []) {
-  const extra = notes.length ? `\nNot contacted because the sheet had missing data:\n${notes.map((n) => `  - ${n}`).join("\n")}\n` : "";
-  return { subject: "Creator outreach summary", text: `${lines.join("\n")}\n${extra}` };
+// An invitation whose roster row is incomplete is never sent to the creator; the manager decides what to do about it.
+export function missingDataMail(inv: InviteState) {
+  return {
+    subject: `ESCALATION [${inv.inviteId}]`,
+    text: `${inv.inviteId} needs your decision.\n\nCreator: ${inv.creator.name} <${inv.creator.email}>\nCampaign: ${inv.campaign || "(missing)"}\nDeliverables: ${inv.deliverables || "(missing)"}\n\nWhy: the roster is missing ${(inv.missing ?? []).join(", ")}, so no offer could be sent.\nNothing has been emailed to the creator. Please complete the roster and upload it again, or contact the creator yourself.\n`,
+  };
+}
+
+// Exactly what the brief asks for: one line per invitation, nothing else.
+export function summaryMail(lines: string[]) {
+  return { subject: "Creator outreach summary", text: `${lines.join("\n")}\n` };
 }
 
 export function validationMail(issues: Issue[], fileName: string) {

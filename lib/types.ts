@@ -61,6 +61,7 @@ export interface InviteState {
   status: Status;
   agreedFee: number | null;
   counterSent: boolean;
+  pendingFee?: number | null; // a fee within the maximum that the creator asked for and we agreed to; a deal only once they say yes to it
   clarifySent: boolean;
   reminders: number; // follow-ups sent so far
   doNotContact: boolean;
@@ -75,6 +76,7 @@ export type MailKind =
   | "offer"
   | "confirm"
   | "counter"
+  | "agree"
   | "polite_no"
   | "decline_ack"
   | "clarify"

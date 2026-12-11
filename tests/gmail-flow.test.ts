@@ -65,7 +65,7 @@ describe("results workbook", () => {
     const { parseWorkbook } = await import("@/lib/parse");
     const { createRun, getView } = await import("@/lib/run");
     const { outcomeWorkbook } = await import("@/lib/outcome");
-    const replies = [["INV-001", "Yes please"], ["INV-002", "I'd do it for ₹13,000"], ["INV-003", "Not interested"], ["INV-004", "Can we do exclusivity?"]];
+    const replies = [["INV-001", "Yes please"], ["INV-002", "I'd do it for ₹13,000"], ["INV-002", "Yes, that works for me"], ["INV-003", "Not interested"], ["INV-004", "Can we do exclusivity?"]];
     const run = await createRun(await parseWorkbook(await roster(replies)), { fileName: "x" });
     const v = (await getView(run.id))!;
     const wb = new ExcelJS.Workbook();
@@ -220,6 +220,8 @@ describe("one summary per manager", () => {
     await handleReply(run.id, "INV-001", "Yes, happy to do it", { via: "t" });
     expect(await summaries()).toHaveLength(0); // a@ still has INV-002 open
     await handleReply(run.id, "INV-002", "I'd do it for ₹13,000", { via: "t" });
+    expect(await summaries()).toHaveLength(0); // agreed to 13000, but not a deal until they say yes to it
+    await handleReply(run.id, "INV-002", "Yes, that works for me", { via: "t" });
     let s = await summaries();
     expect(s.map((m) => m.to)).toEqual(["a@x.com"]);
     expect(s[0].body.trim().split("\n")).toEqual(["INV-001 | CONFIRMED | 10000", "INV-002 | CONFIRMED | 13000"]);

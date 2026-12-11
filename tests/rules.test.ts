@@ -19,13 +19,25 @@ describe("fee ladder", () => {
     const d = decideReply(inv(), cls({ intent: "ACCEPT" }));
     expect(d.patch).toMatchObject({ status: "CONFIRMED", agreedFee: 10000 });
   });
-  it("agrees to an ask within the maximum", () => {
-    expect(decideReply(inv(), cls({ intent: "COUNTER", fee: 13000 })).patch).toMatchObject({ status: "CONFIRMED", agreedFee: 13000 });
-    expect(decideReply(inv(), cls({ intent: "COUNTER", fee: 14000 })).patch).toMatchObject({ agreedFee: 14000 });
+  it("agrees to an ask within the maximum, but it is not a deal until they say yes to it", () => {
+    const d = decideReply(inv(), cls({ intent: "COUNTER", fee: 13000 }));
+    expect(d.patch).toEqual({ pendingFee: 13000 }); // not CONFIRMED yet
+    expect(d.actions).toEqual([{ type: "mail", kind: "agree", fee: 13000 }]);
+    // their yes is a yes to the fee on the table, which is now 13000
+    expect(decideReply(inv({ pendingFee: 13000 }), cls({ intent: "ACCEPT" })).patch).toMatchObject({ status: "CONFIRMED", agreedFee: 13000 });
+  });
+  it("a clear yes to a specific fee within the maximum is a deal at once", () => {
+    expect(decideReply(inv(), cls({ intent: "COUNTER", fee: 13000, commits: true })).patch).toMatchObject({ status: "CONFIRMED", agreedFee: 13000 });
+    expect(decideReply(inv(), cls({ intent: "COUNTER", fee: 14000, commits: true })).patch).toMatchObject({ agreedFee: 14000 });
+  });
+  it("a creator asking for exclusivity or ad rights that the invitation already covers is not escalated", () => {
+    expect(decideReply(inv(), cls({ intent: "ACCEPT", asksExclusivity: true })).patch).toMatchObject({ status: "ESCALATED" });
+    expect(decideReply(inv({ deliverables: "1 Reel, 30-day exclusivity" }), cls({ intent: "ACCEPT", asksExclusivity: true })).patch).toMatchObject({ status: "CONFIRMED" });
+    expect(decideReply(inv({ deliverables: "1 Reel, reuse in paid ads" }), cls({ intent: "ACCEPT", asksAdRights: true })).patch).toMatchObject({ status: "CONFIRMED" });
   });
   it("counters once at the maximum, never above", () => {
     const d = decideReply(inv(), cls({ intent: "COUNTER", fee: 16000 }));
-    expect(d.patch).toEqual({ counterSent: true });
+    expect(d.patch).toEqual({ counterSent: true, pendingFee: null });
     expect(d.actions).toEqual([{ type: "mail", kind: "counter", fee: 14000 }]);
   });
   it("confirms the maximum when they accept the counter", () => {

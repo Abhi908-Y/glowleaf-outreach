@@ -139,10 +139,12 @@ describe("missing information", () => {
     v = (await getView(run.id))!;
     expect(v.summary).not.toBeNull();
     const mail = v.mails.find((m) => m.kind === "summary")!;
-    expect(mail.body).toContain("INV-001 | MISSING_DATA | -");
-    expect(mail.body).toContain("INV-005 | CONFIRMED | 10000");
-    expect(mail.body).toContain("INV-003 (");
-    expect(mail.body).toContain("missing campaign name");
+    // the summary is exactly the brief's format: four statuses, one line per invitation, nothing else
+    expect(mail.body.trim().split("\n")).toEqual(["INV-001 | ESCALATED | -", "INV-002 | ESCALATED | -", "INV-003 | ESCALATED | -", "INV-004 | ESCALATED | -", "INV-005 | CONFIRMED | 10000"]);
+    // each incomplete row is handed to the manager in its own ESCALATION email, and the creator hears nothing
+    const esc = v.mails.filter((m) => m.kind === "escalation");
+    expect(esc.map((m) => m.subject)).toEqual(["ESCALATION [INV-001]", "ESCALATION [INV-002]", "ESCALATION [INV-003]", "ESCALATION [INV-004]"]);
+    expect(esc[2].body).toContain("campaign name");
   });
   it("a missing niche or name only warns, and the emails still read properly", async () => {
     const { parseWorkbook } = await import("@/lib/parse");

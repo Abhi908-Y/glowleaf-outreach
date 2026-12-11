@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { classifyReply } from "./classify";
 import { cfg } from "./config";
-import { creatorMail, escalationMail, offerIntro, summaryMail } from "./emails";
+import { creatorMail, escalationMail, missingDataMail, offerIntro, summaryMail } from "./emails";
 import { fetchInbound, gmailAccount, type Inbound } from "./gmail";
 import { lifecycle } from "./lifecycle";
 import { logMail, sendMails, type OutMail } from "./mail";
@@ -73,6 +73,8 @@ export async function createRun(parsed: Parsed, opts: { fileName: string; name?:
     const m = escalationMail(inv, inv.escalationReason!, "(no reply: the offer never reached the creator)");
     await sendMails(id, mode, [{ to: inv.managerEmail, ...m, kind: "escalation", inviteId: inv.inviteId }]);
   }
+  // Incomplete rows are handed to the manager in an ESCALATION email, in the brief's own terms.
+  await sendMails(id, mode, invites.filter((i) => i.status === "MISSING_DATA").map((inv) => ({ to: inv.managerEmail, ...missingDataMail(inv), kind: "escalation" as const, inviteId: inv.inviteId })));
 
   const replyAiUntil = Date.now() + 10_000; // sheet replies after this are read by the keyword reader
   for (const r of parsed.replies) await handleReply(id, r.inviteId, r.text, { via: "sheet", ai: Date.now() < replyAiUntil });
@@ -244,8 +246,7 @@ export async function maybeFinalize(run: Run) {
     if (list.some((x) => !isFinal(x.status))) continue;
     if (!(await store().claim(`msummary:${run.id}:${k}`))) continue; // another call is sending it
     const lines = list.map(summaryLine);
-    const notes = list.filter((x) => x.status === "MISSING_DATA").map((x) => `${x.inviteId} (${x.creator.name}): missing ${x.missing?.join(", ")}`);
-    const [rec] = await sendMails(run.id, run.mode, [{ to: list[0].managerEmail, ...summaryMail(lines, notes), kind: "summary", inviteId: null }]);
+    const [rec] = await sendMails(run.id, run.mode, [{ to: list[0].managerEmail, ...summaryMail(lines), kind: "summary", inviteId: null }]);
     const s: ManagerSummary = { manager: list[0].managerEmail, lines, sentAt: Date.now(), mailStatus: rec?.status };
     await store().put(`msummary:${run.id}:${k}`, s);
   }

@@ -16,10 +16,11 @@ export interface OutMail {
 interface ThreadRef { threadId: string; messageId?: string; subject: string }
 
 // Mail to a creator opens a Gmail thread; remembering it lets the reply find its invitation.
-const TO_CREATOR = new Set<MailKind>(["offer", "confirm", "counter", "polite_no", "decline_ack", "clarify", "reminder", "holding"]);
+const TO_CREATOR = new Set<MailKind>(["offer", "confirm", "counter", "agree", "polite_no", "decline_ack", "clarify", "reminder", "holding"]);
 
+let mailSeq = 0; // keeps emails written in the same millisecond in the order they happened
 export async function logMail(r: MailRecord) {
-  if (r.runId) await store().put(`mail:${r.runId}:${String(r.at).padStart(14, "0")}-${Math.random().toString(36).slice(2, 6)}`, r);
+  if (r.runId) await store().put(`mail:${r.runId}:${String(r.at).padStart(14, "0")}-${String(mailSeq++ % 1e6).padStart(6, "0")}-${Math.random().toString(36).slice(2, 5)}`, r);
 }
 
 export async function sendMails(runId: string, mode: "live" | "simulate", mails: OutMail[]): Promise<MailRecord[]> {

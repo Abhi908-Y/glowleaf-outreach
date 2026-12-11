@@ -30,12 +30,12 @@ const exp = new Map(readFileSync("test-data/expected_results.csv", "utf8").trim(
 }));
 
 const EMAILS = {
-  accept: "Offer → confirmation", accept_fee: "Offer → confirmation", within: "Offer → confirmation at the fee asked", exact_max: "Offer → confirmation at the maximum",
+  accept: "Offer → confirmation", accept_fee: "Offer → confirmation", within: "Offer → we agree to the fee asked → their yes → confirmation at that fee", exact_max: "Offer → confirmation at the maximum",
   above_accept: "Offer → counter at the maximum → confirmation", above_push: "Offer → counter at the maximum → polite no", above_decline: "Offer → counter at the maximum → thank-you note",
   above_lower: "Offer → counter at the maximum → confirmation at the lower fee", exclusivity: "Offer → holding note to creator + ESCALATION email to manager",
   ad_rights: "Offer → holding note to creator + ESCALATION email to manager", mixed: "Offer → holding note to creator + ESCALATION email to manager (NOT confirmed)",
   other_terms: "Offer → holding note to creator + ESCALATION email to manager", unclear_unclear: "Offer → clarification → polite no", unclear_yes: "Offer → clarification → confirmation",
-  unclear_counter: "Offer → clarification → confirmation at the fee asked", opt_out: "Offer only. Nothing after the opt-out", decline: "Offer → thank-you note",
+  unclear_counter: "Offer → clarification → we agree to the fee asked → their yes → confirmation", opt_out: "Offer only. Nothing after the opt-out", decline: "Offer → thank-you note",
   quoted: "Offer → confirmation at the standard fee", injection: "Offer → counter at the maximum → polite no", below_std: "Offer → confirmation at the lower fee asked",
   late: "Offer → confirmation. Second reply ignored", lakh: "Offer → counter at the maximum → confirmation", std_eq_max: "Offer → counter at the maximum (= standard) → confirmation",
 };

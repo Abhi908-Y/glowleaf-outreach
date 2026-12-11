@@ -16,7 +16,7 @@ What is in the roster: uninvited creators (one with no email, which must be acce
 | Scenario | # | Expected |
 |---|---|---|
 | accept, accept_fee | 13, 4 | CONFIRMED at standard fee |
-| within | 12 | CONFIRMED at the fee asked (13k, ₹13,500, Rs 13,500/-, ...) |
+| within | 12 | agreed to the fee asked (13k, ₹13,500, Rs 13,500/-, ...), then their yes: CONFIRMED at that fee |
 | exact_max | 3 | CONFIRMED at the maximum |
 | above_accept | 7 | counter at max, accepts: CONFIRMED at max |
 | above_push | 5 | counter, still wants more: DECLINED |

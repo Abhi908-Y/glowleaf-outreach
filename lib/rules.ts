@@ -8,6 +8,7 @@ export interface Classification {
   asksAdRights: boolean;
   otherTerms: string; // any other term they want that the brief does not cover
   optOut: boolean;
+  commits?: boolean; // with a named fee: the creator clearly says yes to it ("yes, 12000 works"), not asking or proposing it
   source: "gemini" | "fallback";
 }
 
@@ -21,14 +22,18 @@ export interface Decision {
   event: string;
 }
 
-// The offer currently on the table: standard fee, or the maximum once we have countered.
+// The offer currently on the table: a fee we agreed to after their ask, else the maximum once we have countered, else the standard fee.
 export const offerOnTable = (inv: InviteState) =>
-  inv.counterSent ? inv.creator.maxFee : inv.creator.standardFee;
+  inv.pendingFee ?? (inv.counterSent ? inv.creator.maxFee : inv.creator.standardFee);
 
-export function escalationReason(c: Classification): string | null {
+// "If the brief doesn't mention it": exclusivity or ad reuse the invitation itself already covers is not escalated.
+const BRIEF_EXCLUSIVITY = /exclusiv/i;
+const BRIEF_AD_RIGHTS = /\b(ads?|advertis\w+|paid (?:media|promotion)|usage rights|re-?use|re-?purpose|whitelist\w*)\b/i;
+
+export function escalationReason(c: Classification, inv?: Pick<InviteState, "deliverables">): string | null {
   const parts: string[] = [];
-  if (c.asksExclusivity) parts.push("asks for exclusivity");
-  if (c.asksAdRights) parts.push("asks for the right to reuse their content in ads");
+  if (c.asksExclusivity && !BRIEF_EXCLUSIVITY.test(inv?.deliverables ?? "")) parts.push("asks for exclusivity");
+  if (c.asksAdRights && !BRIEF_AD_RIGHTS.test(inv?.deliverables ?? "")) parts.push("asks for the right to reuse their content in ads");
   if (c.otherTerms.trim()) parts.push(`asks for: ${c.otherTerms.trim()}`);
   return parts.length ? parts.join("; ") : null;
 }
@@ -51,7 +56,7 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
     };
   }
 
-  const reason = escalationReason(c);
+  const reason = escalationReason(c, inv);
   if (reason) {
     return {
       patch: { status: "ESCALATED", escalationReason: reason },
@@ -74,10 +79,19 @@ export function decideReply(inv: InviteState, c: Classification): Decision {
   if (c.intent === "ACCEPT") return confirm(offerOnTable(inv), "Accepted the offer");
 
   if (c.intent === "COUNTER" && c.fee !== null) {
-    if (c.fee <= max) return confirm(c.fee, c.fee > std ? "Asked for more, within approved maximum" : "Named a fee");
+    if (c.fee <= max) {
+      // "A deal exists only when a creator has clearly said yes to a specific fee."
+      if (c.commits) return confirm(c.fee, c.fee > std ? "Said yes to a higher fee, within approved maximum" : "Said yes to a fee");
+      // An ask within the maximum can be agreed to, but it is not a deal until they say yes to it.
+      return {
+        patch: { pendingFee: c.fee },
+        actions: [{ type: "mail", kind: "agree", fee: c.fee }],
+        event: `Asked for ${c.fee}, within approved maximum → agreed to ${c.fee}, waiting for their yes`,
+      };
+    }
     if (!inv.counterSent) {
       return {
-        patch: { counterSent: true },
+        patch: { counterSent: true, pendingFee: null },
         actions: [{ type: "mail", kind: "counter", fee: max }],
         event: `Asked above maximum → one counter at ${max}`,
       };
@@ -102,7 +116,7 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
   const windowMs = t.windowMs ?? t.hardMs;
   const start = createdAt;
   // A creator we are mid-conversation with (we sent a counter or a question) gets longer to answer than someone who never replied.
-  const engaged = inv.counterSent || inv.clarifySent;
+  const engaged = inv.counterSent || inv.clarifySent || inv.pendingFee != null;
   const closeAt = engaged ? Math.max(start + windowMs, inv.lastOutboundAt + (t.negotiationMs ?? 0)) : start + windowMs;
   const end = Math.min(closeAt, createdAt + t.hardMs);
   if (now >= end) {
@@ -120,7 +134,9 @@ export function decideSweep(inv: InviteState, now: number, createdAt: number, t:
   return null;
 }
 
+// The brief allows four statuses. An invitation we could not send because the roster row was incomplete is handed to the
+// manager, so it reads ESCALATED (she also gets an ESCALATION email for it).
 export const summaryLine = (inv: Pick<InviteState, "inviteId" | "status" | "agreedFee">) =>
-  `${inv.inviteId} | ${inv.status === "OFFERED" ? "NO_RESPONSE" : inv.status} | ${
+  `${inv.inviteId} | ${inv.status === "OFFERED" ? "NO_RESPONSE" : inv.status === "MISSING_DATA" ? "ESCALATED" : inv.status} | ${
     inv.status === "CONFIRMED" && inv.agreedFee !== null ? inv.agreedFee : "-"
   }`;
